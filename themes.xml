@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="drama_red">#E53950</color>
+    <color name="drama_dark">#14101C</color>
+    <color name="drama_gold">#FFC93C</color>
+    <style name="Theme.DramaReels" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
+        <item name="colorPrimary">@color/drama_red</item>
+        <item name="colorPrimaryVariant">#B0213A</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">@color/drama_gold</item>
+        <item name="colorOnSecondary">#000000</item>
+        <item name="android:windowBackground">@color/drama_dark</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#C9C2D6</item>
+        <item name="android:statusBarColor">@color/drama_dark</item>
+    </style>
+</resources>
