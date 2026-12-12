@@ -22,20 +22,17 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build APK
+      - name: Unpack project from zip
         run: |
-          echo "Files in repo:"
-          find . -maxdepth 3 -not -path './.git*' | sort
-          SETTINGS=$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)
-          if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle.kts was not uploaded. Upload it from the zip."
-            exit 1
-          fi
-          cd "$(dirname "$SETTINGS")"
-          echo "Building in: $(pwd)"
-          gradle assembleDebug --stacktrace
+          rm -rf project
+          unzip -o -q DramaReels.zip -d project
+          find project -maxdepth 3 -not -path '*/.git*' | sort
+
+      - name: Build APK
+        working-directory: project
+        run: gradle assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: DramaReels-APK
-          path: '**/app/build/outputs/apk/debug/*.apk'
+          path: project/app/build/outputs/apk/debug/*.apk
