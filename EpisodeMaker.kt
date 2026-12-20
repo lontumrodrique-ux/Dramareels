@@ -178,7 +178,7 @@ class EpisodeMaker(private val ctx: Context, private val series: Series, private
                 }
             }
             val visual = o.optString("visual", o.optString("setting", ""))
-            list.add(SceneScript(visual, chars, lines, o.optString("place", ""), o.optString("time", "day").lowercase().contains("night")))
+            list.add(SceneScript(visual, chars, lines, o.optString("place", ""), o.optString("time", "day").lowercase().let { it.contains("night") || it.contains("evening") }))
         }
         return list
     }

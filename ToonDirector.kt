@@ -157,7 +157,7 @@ class ToonDirector(
                 pattern == 2 -> { z = 1.5f; fx = xs[idx]; fy = headY + h * 0.085f }
                 else -> {
                     z = 1.18f
-                    fx = st.actors.indices.filter { visible[it] }.map { xs[it] }.average().toFloat()
+                    fx = st.actors.indices.filter { visible[it] }.map { xs[it] }.ifEmpty { listOf(w / 2f) }.average().toFloat()
                     fy = h * 0.53f
                 }
             }

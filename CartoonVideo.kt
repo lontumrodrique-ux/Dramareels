@@ -164,6 +164,8 @@ void main(){ gl_Position = aPos; vTex = (uTexM * aTex).xy; }"""
         val st = SurfaceTexture(gl.texId)
         st.setOnFrameAvailableListener({ synchronized(lock) { frameReady = true; lock.notifyAll() } }, Handler(thread.looper))
         val decSurface = Surface(st)
+        // Let the muxer handle rotation (so the decoder must not rotate the frames as well)
+        if (inFormat.containsKey(MediaFormat.KEY_ROTATION)) inFormat.setInteger(MediaFormat.KEY_ROTATION, 0)
         val decoder = MediaCodec.createDecoderByType(inFormat.getString(MediaFormat.KEY_MIME)!!)
         decoder.configure(inFormat, decSurface, null, 0)
         decoder.start()
@@ -264,6 +266,7 @@ void main(){ gl_Position = aPos; vTex = (uTexM * aTex).xy; }"""
                 while (true) {
                     val n = ax.readSampleData(buf, 0)
                     if (n < 0 || ax.sampleTime > endUs) break
+                    if (ax.sampleTime < 0) { ax.advance(); continue }
                     ai.set(0, n, ax.sampleTime, if ((ax.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                     muxer.writeSampleData(audioOut, buf, ai)
                     ax.advance()
