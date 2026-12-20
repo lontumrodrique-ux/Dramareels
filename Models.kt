@@ -88,10 +88,6 @@ class Series(
     }
 }
 
-/** One scene of an episode script returned by the AI. */
-data class SceneScript(val visual: String, val characters: List<String>, val lines: List<Line>)
-data class Line(val speaker: String, val text: String)
-
 object Options {
     val genres = listOf(
         "African family drama", "Billionaire romance", "Revenge drama", "Village romance",
@@ -99,7 +95,11 @@ object Options {
         "School / campus drama", "Rags to riches"
     )
     val languages = listOf("English", "Cameroon Pidgin (read by English voice)", "French")
-    val styles = listOf("Realistic cinematic photo", "Anime", "3D animated cartoon", "Comic book")
+    const val CARTOON = "Animated cartoon (free, made on your phone)"
+    val styles = listOf(CARTOON, "Realistic cinematic photo", "Anime", "3D animated cartoon", "Comic book")
+
+    /** Animated cartoon episodes are drawn on the phone: no picture server needed. */
+    fun isCartoon(style: String) = style.startsWith("Animated cartoon")
     val captionSizes = listOf("Small", "Medium", "Large")
 
     val randomIdeas = listOf(

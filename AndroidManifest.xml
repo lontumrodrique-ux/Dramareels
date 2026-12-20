@@ -30,6 +30,7 @@
         <activity android:name=".SeriesActivity" android:label="Series" />
         <activity android:name=".EpisodeActivity" android:label="Episode" />
         <activity android:name=".SettingsActivity" android:label="Settings" />
+        <activity android:name=".CartoonVideoActivity" android:label="Video to cartoon" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

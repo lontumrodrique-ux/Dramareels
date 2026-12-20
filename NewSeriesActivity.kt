@@ -45,6 +45,7 @@ class NewSeriesActivity : AppCompatActivity() {
         col.addView(lang)
 
         col.addView(Ui.heading(this, "Picture style"))
+        col.addView(Ui.text(this, "Animated cartoon: talking, moving characters made on your phone. Free, and no picture server needed.", 13f))
         val style = Ui.spinner(this, Options.styles)
         col.addView(style)
 

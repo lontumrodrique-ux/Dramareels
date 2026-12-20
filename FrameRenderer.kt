@@ -13,16 +13,6 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 
-class Segment(val start: Long, val end: Long, var holdEnd: Long, val speaker: String?, val colorIndex: Int, val text: String)
-class SceneSpan(val start: Long, var end: Long)
-
-class Timeline(val segments: List<Segment>, val scenes: List<SceneSpan>, val endCardStart: Long, val total: Long) {
-    fun sceneAt(s: Long): Int {
-        for (i in scenes.indices.reversed()) if (s >= scenes[i].start) return i
-        return 0
-    }
-}
-
 /** Draws each video frame: moving picture (zoom/pan), crossfades, captions, title card and end card. */
 class FrameRenderer(
     private val w: Int,
@@ -33,7 +23,8 @@ class FrameRenderer(
     private val epNumber: Int,
     private val cliffhanger: String,
     scale: Float,
-    private val aiLabel: Boolean
+    private val aiLabel: Boolean,
+    private val toon: ToonDirector? = null   // animated cartoon style: draws the scene instead of a picture
 ) {
     val frame: Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     private val c = Canvas(frame)
@@ -93,10 +84,10 @@ class FrameRenderer(
         val p = ((sample - sc.start).toFloat() / maxOf(1L, sc.end - sc.start)).coerceIn(0f, 1f)
         val since = sample - sc.start
         if (si > 0 && since < fadeLen) {
-            drawImage(si - 1, 1f, 255)
-            drawImage(si, p, (255 * since / fadeLen).toInt())
+            drawImage(si - 1, 1f, 255, tl.scenes[si - 1].end - 1)
+            drawImage(si, p, (255 * since / fadeLen).toInt(), sample)
         } else {
-            drawImage(si, p, 255)
+            drawImage(si, p, 255, sample)
         }
         if (si == 0 && since < fadeLen) {
             c.drawColor(Color.argb((255 * (1f - since.toFloat() / fadeLen)).toInt().coerceIn(0, 255), 0, 0, 0))
@@ -108,7 +99,12 @@ class FrameRenderer(
         return frame
     }
 
-    private fun drawImage(i: Int, p: Float, alpha: Int) {
+    private fun drawImage(i: Int, p: Float, alpha: Int, sample: Long = 0L) {
+        if (toon != null) {
+            imgPaint.alpha = alpha
+            c.drawBitmap(toon.render(sample, i.coerceIn(0, tl.scenes.size - 1)), 0f, 0f, imgPaint)
+            return
+        }
         if (images.isEmpty()) return
         val b = images[i.coerceIn(0, images.size - 1)]
         val cover = maxOf(w.toFloat() / b.width, h.toFloat() / b.height)
@@ -161,7 +157,7 @@ class FrameRenderer(
     }
 
     private fun drawEndCard(sample: Long) {
-        drawImage(images.size - 1, 1f, 255)
+        drawImage(if (toon != null) tl.scenes.size - 1 else images.size - 1, 1f, 255, sample)
         val since = (sample - tl.endCardStart).toFloat() / AudioUtil.RATE
         val dim = (120 + 60 * (since / 0.5f).coerceAtMost(1f)).toInt()
         c.drawColor(Color.argb(dim, 0, 0, 0))

@@ -24,7 +24,7 @@ class MainActivity : AppCompatActivity() {
     private fun build() {
         col.removeAllViews()
         col.addView(Ui.title(this, "AI Short Drama Maker"))
-        col.addView(Ui.text(this, "Create a drama series once, then make a new 1-minute episode with one tap. Post on TikTok, Facebook Reels and YouTube Shorts."))
+        col.addView(Ui.text(this, "Create a drama series once, then make a new 1-minute episode with one tap. Choose \"Animated cartoon\" for talking cartoon characters made free on your phone. Post on TikTok, Facebook Reels and YouTube Shorts."))
 
         if (Prefs(this).apiKey.isBlank()) {
             col.addView(Ui.heading(this, "Step 1: add your free AI key"))
@@ -34,6 +34,9 @@ class MainActivity : AppCompatActivity() {
 
         col.addView(Ui.button(this, "+  New drama series") {
             startActivity(Intent(this, NewSeriesActivity::class.java))
+        })
+        col.addView(Ui.button(this, "🎬  Turn a video into a cartoon") {
+            startActivity(Intent(this, CartoonVideoActivity::class.java))
         })
         col.addView(Ui.button(this, "Settings", outlined = true) {
             startActivity(Intent(this, SettingsActivity::class.java))

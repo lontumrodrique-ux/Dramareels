@@ -20,7 +20,7 @@ Return JSON only, in exactly this shape:
   "logline": "one gripping sentence",
   "characters": [
     {"name": "first name", "gender": "male or female", "role": "e.g. heroine, villain",
-     "look": "fixed visual description reused in every picture: age, skin tone, face, hair, build, signature outfit. Max 35 words."}
+     "look": "fixed visual description reused in every picture. Always state: age, skin tone, build, hairstyle (one of: afro, braids, bun, ponytail, long hair, short low-cut, curly, locs, bald, or headwrap), outfit (one of: suit, dress, kaba/traditional gown, shirt, t-shirt and jeans, school uniform) with two colours, and glasses, beard or earrings if any. Max 40 words."}
   ]
 }
 """.trimIndent()
@@ -58,6 +58,11 @@ RULES:
 - End on a strong cliffhanger that makes viewers want the next part.
 - Dialogue language: $lang.
 - PG-13 only: no sex, no graphic violence, no hate.
+- At most 3 characters appear in one scene.
+- "place" is exactly one of: living_room, bedroom, office, street, market, classroom, restaurant, hospital, village, church. "time" is "day" or "night".
+- Every line has an "emotion", exactly one of: neutral, happy, sad, angry, shocked, scared, love, smug, laugh.
+- Every line has an "action", exactly one of: talk, wave, point, cross_arms, hands_on_hips, shrug, facepalm, phone_call, cry, laugh, shocked, think, pray, dance, jump, walk_in, walk_out.
+  Use walk_in when a character arrives, walk_out when they leave, and talk for ordinary lines. Make actions fit the words and vary them (big reactions make short dramas fun to watch). Narrator lines use neutral and talk.
 - "visual" describes ONE cinematic camera shot for a still picture: place, time of day, lighting, camera angle, who is in frame, what they are doing, their facial expressions. No dialogue and no written text in it.
 
 Return JSON only, in exactly this shape:
@@ -65,7 +70,8 @@ Return JSON only, in exactly this shape:
   "title": "episode title, max 6 words",
   "summary": "3 sentences of what happened, including the cliffhanger (used to continue the story later)",
   "scenes": [
-    {"visual": "...", "characters": ["Name"], "lines": [{"speaker": "Narrator", "text": "..."}]}
+    {"visual": "...", "place": "living_room", "time": "day", "characters": ["Name"],
+     "lines": [{"speaker": "Narrator", "text": "...", "emotion": "neutral", "action": "talk"}]}
   ],
   "cliffhanger": "short on-screen question or teaser for the end card, max 8 words",
   "caption": "social media caption with a hook, max 150 characters, ending with: Part ${number + 1} coming soon!",

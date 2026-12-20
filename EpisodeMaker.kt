@@ -39,9 +39,11 @@ class EpisodeMaker(private val ctx: Context, private val series: Series, private
         val epDir = File(Store.workDir(ctx, series), "ep$n").apply { deleteRecursively(); mkdirs() }
         File(epDir, "script.json").writeText(json.toString(2))
 
-        // 1. Pictures
+        // 1. Pictures (the animated cartoon style draws its own scenes later, so it needs none)
+        val cartoon = Options.isCartoon(series.style)
         val imageFiles = ArrayList<File>()
-        withContext(Dispatchers.IO) {
+        if (cartoon) report("Setting up the cartoon scenes...", 12)
+        else withContext(Dispatchers.IO) {
             for ((i, sc) in scenes.withIndex()) {
                 ensureActive()
                 report("Painting scene ${i + 1} of ${scenes.size}...", 10 + 35 * i / scenes.size)
@@ -88,7 +90,8 @@ class EpisodeMaker(private val ctx: Context, private val series: Series, private
                         pcm.add(audio)
                         val end = pcm.size.toLong()
                         pcm.silence(gap)
-                        sceneSegs.add(Segment(start, end, end + gap, name, name?.let { colorOf[it.lowercase()] } ?: 0, line.text))
+                        sceneSegs.add(Segment(start, end, end + gap, name, name?.let { colorOf[it.lowercase()] } ?: 0, line.text,
+                            ToonDirector.emotion(line.emotion), ToonDirector.action(line.action)))
                         done++
                     }
                     if (sc.lines.isEmpty()) pcm.silence(2 * rate)
@@ -104,6 +107,7 @@ class EpisodeMaker(private val ctx: Context, private val series: Series, private
         val endCardStart = pcm.size.toLong()
         pcm.silence((3.0 * rate).toInt())
         var audio = pcm.toArray()
+        val voiceEnv = if (cartoon) ToonDirector.envelope(audio) else FloatArray(0) // for lip sync, before music
         if (prefs.music) {
             report("Adding background music...", 61)
             audio = withContext(Dispatchers.Default) { AudioUtil.mix(audio, AudioUtil.musicPad(audio.size, series.genre)) }
@@ -112,15 +116,24 @@ class EpisodeMaker(private val ctx: Context, private val series: Series, private
 
         // 3. Video
         report("Building the video...", 63)
-        val bitmaps = imageFiles.map { loadBitmap(it) }
+        val bitmaps = if (cartoon) emptyList() else imageFiles.map { loadBitmap(it) }
+        val toon = if (cartoon) ToonDirector(
+            W, H,
+            series.characters.associate { it.name.lowercase() to ToonLook.from(it.name, it.gender, it.look, it.role) },
+            scenes, tl, voiceEnv, series.seed + n
+        ) else null
         val cliff = json.optString("cliffhanger", "What happens next?").ifBlank { "What happens next?" }
         val out = File(epDir, "${safe(series.title)}_Ep$n.mp4")
         withContext(Dispatchers.Default) {
-            val renderer = FrameRenderer(W, H, tl, bitmaps, series.title, n, cliff, prefs.captionScale, prefs.aiLabel)
+            val renderer = FrameRenderer(W, H, tl, bitmaps, series.title, n, cliff, prefs.captionScale, prefs.aiLabel, toon)
             val frames = (audio.size.toLong() * FPS / rate).toInt() + 1
-            VideoEncoder(W, H, FPS).encode(frames, audio, out, { i ->
-                renderer.draw(i.toLong() * rate / FPS)
-            }) { p -> report("Building the video... ${(p * 100).toInt()}%", 63 + (36 * p).toInt()) }
+            try {
+                VideoEncoder(W, H, FPS).encode(frames, audio, out, { i ->
+                    renderer.draw(i.toLong() * rate / FPS)
+                }) { p -> report((if (cartoon) "Animating the cartoon... " else "Building the video... ") + "${(p * 100).toInt()}%", 63 + (36 * p).toInt()) }
+            } finally {
+                toon?.release()
+            }
         }
         bitmaps.forEach { it.recycle() }
         if (!out.exists() || out.length() < 10_000) throw IOException("Video export failed on this phone. Please try again.")
@@ -161,10 +174,11 @@ class EpisodeMaker(private val ctx: Context, private val series: Series, private
                 for (k in 0 until a.length()) {
                     val l = a.optJSONObject(k) ?: continue
                     val t = l.optString("text").trim()
-                    if (t.isNotEmpty()) lines.add(Line(l.optString("speaker", "Narrator"), t))
+                    if (t.isNotEmpty()) lines.add(Line(l.optString("speaker", "Narrator"), t, l.optString("emotion", "neutral"), l.optString("action", "talk")))
                 }
             }
-            list.add(SceneScript(o.optString("visual", o.optString("setting", "")), chars, lines))
+            val visual = o.optString("visual", o.optString("setting", ""))
+            list.add(SceneScript(visual, chars, lines, o.optString("place", ""), o.optString("time", "day").lowercase().contains("night")))
         }
         return list
     }

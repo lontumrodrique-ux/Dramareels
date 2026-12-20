@@ -166,7 +166,7 @@ class VideoEncoder(private val w: Int, private val h: Int, private val fps: Int)
 }
 
 /** Minimal EGL setup that renders into the encoder's input surface. */
-private class EglWindow(surface: Surface) {
+internal class EglWindow(surface: Surface) {
     private val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     private val context: EGLContext
     private val eglSurface: EGLSurface

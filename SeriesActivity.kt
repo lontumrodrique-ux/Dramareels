@@ -1,7 +1,15 @@
 package com.lontum.dramareels
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.widget.ImageView
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -47,8 +55,9 @@ class SeriesActivity : AppCompatActivity() {
         col.addView(Ui.title(this, s.title))
         col.addView(Ui.text(this, s.logline))
         col.addView(Ui.text(this, "${s.genre}  •  ${s.style}  •  ${s.language}", 13f))
+        col.addView(Ui.button(this, "Change picture style", outlined = true) { changeStyle(s) })
 
-        col.addView(Ui.heading(this, "Characters (tap to edit their look)"))
+        col.addView(Ui.heading(this, if (Options.isCartoon(s.style)) "Characters (tap to see and edit their cartoon)" else "Characters (tap to edit their look)"))
         for (ch in s.characters) {
             col.addView(Ui.card(this, "${ch.name}  (${ch.gender}${if (ch.role.isNotBlank()) ", ${ch.role}" else ""})", ch.look, {
                 editCharacter(s, ch)
@@ -63,6 +72,7 @@ class SeriesActivity : AppCompatActivity() {
             busyHere -> Jobs.status
             busyOther -> "Another series is making an episode. Please wait."
             mine && Jobs.error != null -> "Last try failed: ${Jobs.error}"
+            Options.isCartoon(s.style) -> "Cartoon episodes take about 2–4 minutes. Keep the app open and the screen on."
             else -> "Takes about 3–6 minutes. Keep the app open and the screen on."
         })
         statusText = st
@@ -151,6 +161,25 @@ class SeriesActivity : AppCompatActivity() {
         val female = RadioButton(this).apply { text = "Female"; id = 102 }
         group.addView(male); group.addView(female)
         group.check(if (ch.isMale) 101 else 102)
+        val preview = ImageView(this).apply {
+            adjustViewBounds = true
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(this@SeriesActivity, 170), Ui.dp(this@SeriesActivity, 246)).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+            }
+        }
+        fun refresh() {
+            val g = if (group.checkedRadioButtonId == 101) "male" else "female"
+            preview.setImageBitmap(cartoonPortrait(name.text.toString(), g, look.text.toString(), ch.role))
+        }
+        refresh()
+        look.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun afterTextChanged(e: Editable?) { refresh() }
+        })
+        group.setOnCheckedChangeListener { _, _ -> refresh() }
+        box.addView(preview)
+        box.addView(Ui.text(this, "The cartoon follows the look text: try words like afro, braids, headwrap, suit, kaba, glasses, beard, red, blue.", 12f))
         box.addView(name); box.addView(group); box.addView(look)
         AlertDialog.Builder(this).setTitle("Edit character").setView(box)
             .setPositiveButton("Save") { _, _ ->
@@ -161,5 +190,28 @@ class SeriesActivity : AppCompatActivity() {
                 Store.save(this, s)
                 build()
             }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun changeStyle(s: Series) {
+        val items = Options.styles.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Picture style for new episodes")
+            .setSingleChoiceItems(items, Options.styles.indexOf(s.style).coerceAtLeast(0)) { d, which ->
+                s.style = items[which]
+                Store.save(this, s)
+                d.dismiss()
+                build()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    /** A small picture of a character as a cartoon. */
+    private fun cartoonPortrait(name: String, gender: String, look: String, role: String): Bitmap {
+        val w = 340; val h = 492
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint().apply { shader = LinearGradient(0f, 0f, 0f, h.toFloat(), 0xFF3A2E4D.toInt(), 0xFF1B1526.toInt(), Shader.TileMode.CLAMP) }
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        val pose = ToonPose().apply { emotion = "happy"; action = "wave"; actionAmt = 1f; time = 0.4f }
+        ToonCharacter(ToonLook.from(name.ifBlank { "x" }, gender, look, role)).draw(c, w * 0.42f, h * 0.95f, h * 0.68f / 600f, pose)
+        return b
     }
 }
