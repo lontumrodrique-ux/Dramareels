@@ -17,7 +17,7 @@ object ToonSets {
 
     val places = listOf(
         "living_room", "bedroom", "office", "street", "market", "classroom",
-        "restaurant", "hospital", "village", "church"
+        "restaurant", "hospital", "village", "church", "beach"
     )
 
     /** Maps whatever the AI wrote to one of our places. */
@@ -26,6 +26,7 @@ object ToonSets {
         fun has(vararg w: String) = w.any { t.contains(it) }
         if (raw.lowercase().trim() in places) return raw.lowercase().trim()
         return when {
+            has("beach", "sea", "ocean", "pool", "island", "holiday", "vacation", "seaside", "limbe", "kribi") -> "beach"
             has("bedroom", "bed ") -> "bedroom"
             has("hospital", "clinic", "ward", "doctor") -> "hospital"
             has("office", "boardroom", "company", "bank", "desk") -> "office"
@@ -60,6 +61,7 @@ object ToonSets {
             "hospital" -> hospital(c, night)
             "village" -> village(c, night, seed)
             "church" -> church(c, night)
+            "beach" -> beach(c, night)
             else -> livingRoom(c, night)
         }
         // soft light + vignette
@@ -67,7 +69,9 @@ object ToonSets {
             floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, 720f, 1280f, p)
         p.shader = null
-        return b
+        // soft, out-of-focus look so the characters stand out (like popular cartoon reels)
+        val soft = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(b, w / 3, h / 3, true), w, h, true)
+        return soft
     }
 
     // ---------------------------------------------------------------- helpers
@@ -436,6 +440,46 @@ object ToonSets {
         if (night) {
             // fire glow
             lampGlow(c, 260f, 1000f, 300f, 0xFFFF9A40.toInt())
+        }
+    }
+
+    private fun beach(c: Canvas, night: Boolean) {
+        sky(c, night, 640f)
+        // sea
+        grad(c, 0f, 560f, 720f, 690f, dark(0xFF5FB8C9.toInt(), night), dark(0xFF9ED7DA.toInt(), night))
+        p.color = Color.argb(150, 255, 255, 255)
+        for (k in 0 until 6) c.drawOval(20f + k * 120f, 600f + (k % 2) * 20f, 110f + k * 120f, 606f + (k % 2) * 20f, p)
+        // sand
+        grad(c, 0f, 680f, 720f, 1280f, dark(0xFFF1E2C2.toInt(), night), dark(0xFFE2C99C.toInt(), night))
+        p.color = Color.argb(45, 150, 110, 60)
+        for (k in 0 until 60) { val x = (k * 157f) % 720f; val y = 700f + (k * 89f) % 560f; c.drawOval(x, y, x + 14f, y + 5f, p) }
+        // foam on the left shore
+        p.color = Color.argb(190, 255, 255, 255)
+        val fp = Path(); fp.moveTo(0f, 900f); fp.quadTo(120f, 960f, 60f, 1280f); fp.lineTo(0f, 1280f); fp.close(); c.drawPath(fp, p)
+        p.color = dark(0xFF7FC6CF.toInt(), night)
+        val wp = Path(); wp.moveTo(0f, 960f); wp.quadTo(70f, 1030f, 20f, 1280f); wp.lineTo(0f, 1280f); wp.close(); c.drawPath(wp, p)
+        // palm trees far away
+        for (k in 0 until 3) {
+            val tx = 120f + k * 230f; val base = 690f; val hgt = 200f + (k % 2) * 60f
+            s.color = dark(0xFF8A6A48.toInt(), night); s.strokeWidth = 12f
+            val tp = Path(); tp.moveTo(tx, base); tp.quadTo(tx - 20f, base - hgt * 0.5f, tx + 14f, base - hgt); c.drawPath(tp, s)
+            for (i in 0 until 6) {
+                val a = -2.9f + i * 0.5f
+                val lp = Path(); lp.moveTo(tx + 14f, base - hgt)
+                lp.quadTo(tx + 14f + cos(a) * 60f, base - hgt - 20f + sin(a) * 40f, tx + 14f + cos(a) * 110f, base - hgt + 30f + sin(a) * 40f)
+                s.color = dark(0xFF5E8F4E.toInt(), night); s.strokeWidth = 14f; c.drawPath(lp, s)
+            }
+        }
+        // sun umbrellas and loungers
+        for (k in 0 until 3) {
+            val ux = 90f + k * 270f; val uy = 760f + (k % 2) * 40f; val sc = 0.8f + k * 0.1f
+            s.color = dark(0xFFB08A60.toInt(), night); s.strokeWidth = 8f * sc; c.drawLine(ux, uy - 160f * sc, ux, uy + 40f * sc, s)
+            val up = Path(); up.moveTo(ux - 130f * sc, uy - 120f * sc); up.quadTo(ux, uy - 230f * sc, ux + 130f * sc, uy - 120f * sc)
+            up.quadTo(ux, uy - 140f * sc, ux - 130f * sc, uy - 120f * sc); up.close()
+            p.shader = LinearGradient(0f, uy - 230f * sc, 0f, uy - 120f * sc, dark(0xFFF2E6CF.toInt(), night), dark(0xFFD8C3A0.toInt(), night), Shader.TileMode.CLAMP)
+            c.drawPath(up, p); p.shader = null
+            box(c, ux - 70f * sc, uy + 20f * sc, ux + 80f * sc, uy + 40f * sc, 0xFFF4EBDA.toInt(), night, 8f, false)
+            box(c, ux - 70f * sc, uy - 10f * sc, ux - 40f * sc, uy + 25f * sc, 0xFFF4EBDA.toInt(), night, 8f, false)
         }
     }
 

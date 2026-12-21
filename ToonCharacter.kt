@@ -42,7 +42,13 @@ data class ToonLook(
     val earrings: Boolean,
     val headwrap: Boolean,
     val coat: Boolean = false,       // doctor's / scientist's white coat
-    val mustache: Boolean = false
+    val mustache: Boolean = false,
+    val skinGiven: Boolean = false,  // the description names a skin colour
+    val hairGiven: Boolean = false,  // the description names a hairstyle
+    val outfitGiven: Boolean = false,
+    val shorts: Boolean = false,
+    val bare: Boolean = false,       // shirtless
+    val swimsuit: Boolean = false
 ) {
     companion object {
         private val skins = intArrayOf(0xFF5A3420.toInt(), 0xFF6E4029.toInt(), 0xFF7F4B2F.toInt(), 0xFF8D5A38.toInt(), 0xFF9C6644.toInt())
@@ -107,7 +113,7 @@ data class ToonLook(
                 has(t, "low cut", "low-cut", "fade", "buzz", "crew cut", "short hair", "short") -> if (male) Hair.SHORT else Hair.BUN
                 male && age == Age.OLD -> Hair.SIDES
                 male -> if (h % 3 == 0) Hair.CURLY else Hair.SHORT
-                else -> listOf(Hair.BRAIDS, Hair.BUN, Hair.AFRO, Hair.LONG, Hair.PONYTAIL)[h % 5]
+                else -> listOf(Hair.LONG, Hair.LONG, Hair.PONYTAIL, Hair.BUN, Hair.BRAIDS)[h % 5]
             }
             val hairColor = when {
                 has(t, "grey", "gray", "white hair", "silver hair", "salt") || age == Age.OLD -> 0xFFB9B6B0.toInt()
@@ -145,7 +151,13 @@ data class ToonLook(
                 earrings = !male && (has(t, "earring", "hoops") || (h % 2 == 0 && age != Age.CHILD)),
                 headwrap = headwrap,
                 coat = has(t, "lab coat", "white coat", "doctor", "nurse", "scientist", "coat", "professor"),
-                mustache = male && has(t, "moustache", "mustache")
+                mustache = male && has(t, "moustache", "mustache"),
+                skinGiven = has(t, "skin", "complexion", "dark", "black man", "black woman", "african", "fair", "pale", "caramel", "chocolate", "ebony"),
+                hairGiven = has(t, "hair", "afro", "braid", "bun", "bald", "loc", "dread", "ponytail", "curl", "headwrap", "head wrap", "headtie", "spiky", "blonde", "blond", "fade", "low cut", "low-cut", "weave", "wig", "updo"),
+                outfitGiven = has(t, "suit", "shirt", "dress", "gown", "kaba", "agbada", "uniform", "t-shirt", "tshirt", "jeans", "coat", "traditional", "wrapper", "shorts", "swim", "bikini", "skirt", "hoodie", "jersey", "polo", "blouse", "top", "trousers", "shirtless", "topless"),
+                shorts = has(t, "shorts", "swim trunks", "trunks", "swimming trunks"),
+                bare = male && has(t, "shirtless", "topless", "bare chest", "no shirt", "swim shorts", "swim trunks", "trunks"),
+                swimsuit = !male && has(t, "swimsuit", "bikini", "swimwear", "bathing suit", "swimming costume")
             )
         }
     }

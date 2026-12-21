@@ -40,7 +40,7 @@ class MainActivity : AppCompatActivity() {
         val files = (ComicMaker.videosDir(this).listFiles { f -> f.extension == "mp4" } ?: emptyArray()).sortedByDescending { it.lastModified() }
         col.addView(Ui.heading(this, if (files.isEmpty()) "No videos yet" else "My videos"))
         for (f in files) {
-            col.addView(Ui.card(this, ComicMaker.titleOf(f), "${f.length() / (1024 * 1024)} MB", {
+            col.addView(Ui.card(this, ComicMaker.titleOf(f), "%.1f MB".format(f.length() / 1048576.0), {
                 startActivity(Intent(this, VideoActivity::class.java).putExtra("path", f.absolutePath))
             }))
         }

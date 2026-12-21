@@ -56,7 +56,7 @@ object AudioUtil {
         return resample(mono, sr, RATE)
     }
 
-    private fun resample(src: ShortArray, from: Int, to: Int): ShortArray {
+    fun resample(src: ShortArray, from: Int, to: Int): ShortArray {
         if (from == to || src.isEmpty()) return src
         val n = (src.size.toLong() * to / from).toInt()
         val ratio = from.toDouble() / to

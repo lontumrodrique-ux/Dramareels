@@ -215,7 +215,7 @@ class CartoonVideoActivity : AppCompatActivity() {
         if (files.isEmpty()) return
         resultBox.addView(Ui.heading(this, "My cartoon videos"))
         for (f in files.take(15)) {
-            resultBox.addView(Ui.card(this, f.nameWithoutExtension, "${f.length() / (1024 * 1024)} MB", {
+            resultBox.addView(Ui.card(this, f.nameWithoutExtension, "%.1f MB".format(f.length() / 1048576.0), {
                 resultBox.removeAllViews(); showResult(f)
             }))
         }

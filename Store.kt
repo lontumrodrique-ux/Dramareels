@@ -43,7 +43,8 @@ class Prefs(ctx: Context) {
         get() = p.getString("apiKey", "") ?: ""
         set(v) = p.edit().putString("apiKey", v.trim()).apply()
     var model: String
-        get() = p.getString("model", DEFAULT_MODEL)?.ifBlank { DEFAULT_MODEL } ?: DEFAULT_MODEL
+        get() = (p.getString("model", DEFAULT_MODEL)?.ifBlank { DEFAULT_MODEL } ?: DEFAULT_MODEL)
+            .let { if (it == "gemini-2.5-flash") DEFAULT_MODEL else it } // that model was shut down
         set(v) = p.edit().putString("model", v.trim()).apply()
     var imageUrl: String
         get() = p.getString("imageUrl", DEFAULT_IMAGE_URL)?.ifBlank { DEFAULT_IMAGE_URL } ?: DEFAULT_IMAGE_URL
@@ -61,7 +62,7 @@ class Prefs(ctx: Context) {
     val captionScale: Float get() = when (captionSize) { 0 -> 0.85f; 2 -> 1.2f; else -> 1.0f }
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_MODEL = "gemini-flash-latest"
         const val DEFAULT_IMAGE_URL =
             "https://image.pollinations.ai/prompt/{prompt}?width=720&height=1280&seed={seed}&nologo=true&model=flux"
     }

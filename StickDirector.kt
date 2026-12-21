@@ -114,6 +114,7 @@ class StickDirector(
     }
 
     private fun seatColor(place: String) = when (place) {
+        "beach" -> 0xFFE8D9BC.toInt()
         "office", "hospital" -> 0xFF6E9A5A.toInt()
         "living_room" -> 0xFF3D6E8C.toInt()
         "church", "classroom" -> 0xFF8A5A3A.toInt()

@@ -6,8 +6,8 @@ object ComicPrompts {
     private const val FORMAT = """
 SCRIPT FORMAT (follow exactly, one item per line):
 Title: <short catchy title with 1 or 2 emoji>
-@<Name>: <look: gender and age, skin tone, hairstyle (messy spiky hair, short hair, afro, braids, bun, bald, grey hair, headwrap...), clothes (shirt, suit, dress, kaba, white lab coat, school uniform...) with colours, glasses/beard/moustache if any>
-Place: <one of: office, living_room, bedroom, classroom, street, market, restaurant, hospital, village, church> [add ", night" for night]
+@<Name>: <look: gender and age, skin tone, hairstyle (for men usually leave it out: plain round head; or messy spiky hair, short hair, afro, grey hair; for women long hair, braids, bun, ponytail, headwrap...), clothes (shirt, suit, dress, kaba, white lab coat, school uniform...) with colours, glasses/beard/moustache if any>
+Place: <one of: office, living_room, bedroom, classroom, street, market, restaurant, hospital, village, church, beach> [add ", night" for night]
 <Name> (<directions>): <what they say, ending with 1 fitting emoji>
 
 Directions in brackets use these words only:
