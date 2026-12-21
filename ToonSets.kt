@@ -41,7 +41,7 @@ object ToonSets {
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val s = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
-    private val ink = 0xFF2A1C18.toInt()
+    private val ink = 0xFF5A4636.toInt()
 
     @Synchronized
     fun render(place: String, night: Boolean, w: Int, h: Int, seed: Int): Bitmap {
@@ -71,7 +71,11 @@ object ToonSets {
     }
 
     // ---------------------------------------------------------------- helpers
-    private fun dark(col: Int, night: Boolean, k: Float = 0.55f): Int = if (!night) col else Color.rgb(
+    /** Day colours are softened (pastel); night colours are darker and bluer. */
+    private fun dark(col: Int, night: Boolean, k: Float = 0.55f): Int = if (!night) Color.rgb(
+        Color.red(col) + ((255 - Color.red(col)) * 0.16f).toInt(), Color.green(col) + ((255 - Color.green(col)) * 0.16f).toInt(),
+        Color.blue(col) + ((255 - Color.blue(col)) * 0.16f).toInt()
+    ) else Color.rgb(
         (Color.red(col) * k * 0.85f).toInt(), (Color.green(col) * k * 0.9f).toInt(), (Color.blue(col) * k * 1.15f).toInt().coerceAtMost(255)
     )
 
@@ -86,7 +90,7 @@ object ToonSets {
         p.shader = LinearGradient(0f, t, 0f, b, ToonCharacter.shade(cc, 1.12f), ToonCharacter.shade(cc, 0.82f), Shader.TileMode.CLAMP)
         c.drawRoundRect(RectF(l, t, r, b), rad, rad, p)
         p.shader = null
-        if (outline) { s.color = ink; s.strokeWidth = 4f; c.drawRoundRect(RectF(l, t, r, b), rad, rad, s) }
+        if (outline) { s.color = ink; s.strokeWidth = 2.5f; c.drawRoundRect(RectF(l, t, r, b), rad, rad, s) }
     }
 
     private fun wall(c: Canvas, night: Boolean, col: Int, floorY: Float = 820f, floor: Int = 0xFFB07A4A.toInt(), planks: Boolean = true) {
@@ -130,7 +134,7 @@ object ToonSets {
         }
         // frame bars
         p.color = dark(0xFFF2EEE6.toInt(), night); c.drawRect((l + r) / 2f - 5f, t, (l + r) / 2f + 5f, b, p); c.drawRect(l, (t + b) / 2f - 5f, r, (t + b) / 2f + 5f, p)
-        s.color = ink; s.strokeWidth = 4f; c.drawRect(l, t, r, b, s)
+        s.color = ink; s.strokeWidth = 2.5f; c.drawRect(l, t, r, b, s)
         if (curtains != null) {
             for (side in 0..1) {
                 val cx = if (side == 0) l - 30f else r + 30f
@@ -211,29 +215,36 @@ object ToonSets {
         box(c, 470f, 680f, 730f, 810f, 0xFFD7263D.toInt(), night, 12f)
         // wardrobe
         box(c, 20f, 520f, 200f, 800f, 0xFF8A5A3A.toInt(), night, 6f)
-        s.color = ink; s.strokeWidth = 4f; c.drawLine(110f, 530f, 110f, 790f, s)
+        s.color = ink; s.strokeWidth = 2.5f; c.drawLine(110f, 530f, 110f, 790f, s)
         p.color = dark(0xFFD4A22B.toInt(), night); c.drawCircle(98f, 660f, 6f, p); c.drawCircle(122f, 660f, 6f, p)
         if (night) lampGlow(c, 600f, 560f, 340f)
     }
 
     private fun office(c: Canvas, night: Boolean) {
-        wall(c, night, 0xFFDDE3E8.toInt(), floor = 0xFF5D6B78.toInt(), planks = false)
-        window(c, 40f, 150f, 680f, 560f, night, null, city = true)
+        wall(c, night, 0xFFF1E3C4.toInt(), floor = 0xFFC9A27A.toInt())
         // bookshelf
-        box(c, 520f, 590f, 700f, 800f, 0xFF6B4A2E.toInt(), night, 4f)
-        val cols = intArrayOf(0xFFD7263D.toInt(), 0xFF1B4F9C.toInt(), 0xFF2E933C.toInt(), 0xFFF2A541.toInt())
-        for (row in 0..1) for (i in 0 until 7) box(c, 532f + i * 23f, 600f + row * 100f, 551f + i * 23f, 680f + row * 100f, cols[(i + row) % 4], night, 2f, false)
-        // desk + computer
-        box(c, 40f, 700f, 470f, 740f, 0xFF4A3426.toInt(), night, 6f)
-        box(c, 60f, 740f, 100f, 900f, 0xFF3A2A20.toInt(), night, 4f)
-        box(c, 410f, 740f, 450f, 900f, 0xFF3A2A20.toInt(), night, 4f)
-        box(c, 140f, 560f, 340f, 690f, 0xFF222428.toInt(), night, 8f)
-        grad(c, 152f, 572f, 328f, 678f, 0xFF4FA3E0.toInt(), 0xFF1D5C9C.toInt())
-        box(c, 225f, 690f, 255f, 702f, 0xFF222428.toInt(), night, 2f)
-        plant(c, 40f, 700f, night, 0.6f)
-        // carpet line
-        p.color = Color.argb(35, 255, 255, 255)
-        for (i in 0 until 10) c.drawRect(0f, 840f + i * 46f, 720f, 842f + i * 46f, p)
+        box(c, 0f, 200f, 170f, 600f, 0xFF8A5A3A.toInt(), night, 4f)
+        val cols = intArrayOf(0xFFD7263D.toInt(), 0xFF1B4F9C.toInt(), 0xFF2E933C.toInt(), 0xFFF2A541.toInt(), 0xFF6A3FA0.toInt())
+        for (row in 0..2) {
+            box(c, 10f, 300f + row * 100f, 160f, 310f + row * 100f, 0xFF6B4A2E.toInt(), night, 2f, false)
+            for (i in 0 until 6) box(c, 18f + i * 23f, 230f + row * 100f + (i % 3) * 6f, 38f + i * 23f, 300f + row * 100f, cols[(i + row) % 5], night, 2f)
+        }
+        // wall clock
+        p.color = dark(0xFFFFFFFF.toInt(), night); c.drawCircle(360f, 170f, 52f, p)
+        s.color = ink; s.strokeWidth = 7f; c.drawCircle(360f, 170f, 52f, s)
+        s.strokeWidth = 5f; c.drawLine(360f, 170f, 360f, 136f, s); c.drawLine(360f, 170f, 386f, 182f, s)
+        s.strokeWidth = 3f
+        for (i in 0 until 12) { val a = i * 0.5236f; c.drawLine(360f + cos(a) * 42f, 170f + sin(a) * 42f, 360f + cos(a) * 48f, 170f + sin(a) * 48f, s) }
+        // window with curtains
+        window(c, 500f, 220f, 680f, 500f, night, 0xFFE8C77A.toInt())
+        // framed certificates
+        box(c, 220f, 300f, 320f, 380f, 0xFF8A6A48.toInt(), night, 3f); box(c, 230f, 310f, 310f, 370f, 0xFFF8F4EA.toInt(), night, 2f, false)
+        box(c, 340f, 300f, 440f, 380f, 0xFF8A6A48.toInt(), night, 3f); box(c, 350f, 310f, 430f, 370f, 0xFFF8F4EA.toInt(), night, 2f, false)
+        // rug
+        p.color = dark(0xFFE9D6B4.toInt(), night); c.drawOval(20f, 900f, 700f, 1110f, p)
+        s.color = dark(0xFFC9A27A.toInt(), night); s.strokeWidth = 6f; c.drawOval(50f, 920f, 670f, 1090f, s)
+        plant(c, 470f, 790f, night, 0.75f)
+        if (night) lampGlow(c, 360f, 600f, 520f)
     }
 
     private fun sky(c: Canvas, night: Boolean, bottom: Float) {
@@ -360,7 +371,7 @@ object ToonSets {
         for (k in 0 until 2) {
             val l = 40f + k * 420f
             val tp = Path(); tp.moveTo(l, 730f); tp.lineTo(l + 220f, 730f); tp.lineTo(l + 240f, 860f); tp.lineTo(l - 20f, 860f); tp.close()
-            p.color = dark(0xFFF6F1E6.toInt(), night); c.drawPath(tp, p); s.color = ink; s.strokeWidth = 4f; c.drawPath(tp, s)
+            p.color = dark(0xFFF6F1E6.toInt(), night); c.drawPath(tp, p); s.color = ink; s.strokeWidth = 2.5f; c.drawPath(tp, s)
             box(c, l + 30f, 690f, l + 60f, 730f, 0xFFE8B04A.toInt(), night, 4f)
             p.color = dark(0xFFD7263D.toInt(), night); c.drawCircle(l + 150f, 710f, 18f, p)
             box(c, l + 100f, 700f, l + 200f, 726f, 0xFFFFFFFF.toInt(), night, 12f)
@@ -404,7 +415,7 @@ object ToonSets {
             val roof = Path(); roof.moveTo(cx - 150f * sc, base - 150f * sc); roof.lineTo(cx, base - 320f * sc); roof.lineTo(cx + 150f * sc, base - 150f * sc); roof.close()
             p.shader = LinearGradient(0f, base - 320f * sc, 0f, base - 150f * sc, dark(0xFFE0B860.toInt(), night), dark(0xFFB08838.toInt(), night), Shader.TileMode.CLAMP)
             c.drawPath(roof, p); p.shader = null
-            s.color = ink; s.strokeWidth = 4f; c.drawPath(roof, s)
+            s.color = ink; s.strokeWidth = 2.5f; c.drawPath(roof, s)
             s.color = Color.argb(80, 80, 50, 10); s.strokeWidth = 3f
             for (j in 1..5) c.drawLine(cx, base - 320f * sc, cx - 150f * sc + j * 50f * sc, base - 150f * sc, s)
         }

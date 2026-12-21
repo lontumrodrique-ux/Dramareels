@@ -40,6 +40,8 @@ class CartoonVideoActivity : AppCompatActivity() {
     private lateinit var bar: ProgressBar
     private lateinit var styleSpinner: android.widget.Spinner
     private lateinit var sound: SwitchMaterial
+    private lateinit var titleBox: android.widget.EditText
+    private lateinit var captionBox: android.widget.EditText
     private lateinit var go: View
     private lateinit var cancelBtn: View
     private lateinit var resultBox: LinearLayout
@@ -66,6 +68,13 @@ class CartoonVideoActivity : AppCompatActivity() {
         col.addView(styleSpinner)
         sound = SwitchMaterial(this).apply { text = "Keep the original sound"; isChecked = true }
         col.addView(sound)
+        col.addView(Ui.heading(this, "Title banner (optional)"))
+        col.addView(Ui.text(this, "A red banner at the top, like popular cartoon reels. Emoji work too.", 13f))
+        titleBox = Ui.input(this, "e.g. When mama sees my report card 😱")
+        col.addView(titleBox)
+        col.addView(Ui.heading(this, "Caption at the bottom (optional)"))
+        captionBox = Ui.input(this, "e.g. Wait for the end 😂", multiLine = true)
+        col.addView(captionBox)
 
         go = Ui.button(this, "Make cartoon video") { start() }
         col.addView(go)
@@ -119,8 +128,10 @@ class CartoonVideoActivity : AppCompatActivity() {
         stop = false
         val style = styleSpinner.selectedItemPosition
         val keep = sound.isChecked
+        val title = titleBox.text.toString()
+        val caption = captionBox.text.toString()
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val out = File(outDir, "${CartoonVideoConverter.styles[style].replace(" ", "")}_$stamp.mp4")
+        val out = File(outDir, "${CartoonVideoConverter.styles[style].substringBefore(" (").replace(" ", "")}_$stamp.mp4")
         go.isEnabled = false
         bar.visibility = View.VISIBLE
         bar.progress = 0
@@ -131,7 +142,7 @@ class CartoonVideoActivity : AppCompatActivity() {
             var error: String? = null
             var ok = false
             try {
-                ok = CartoonVideoConverter(applicationContext).convert(src, out, style, keep, { p ->
+                ok = CartoonVideoConverter(applicationContext).convert(src, out, style, keep, title, caption, { p ->
                     runOnUiThread { bar.progress = (p * 100).toInt(); status.text = "Drawing your cartoon... ${(p * 100).toInt()}%" }
                 }, { stop || isFinishing })
             } catch (e: CartoonVideoConverter.Cancelled) {

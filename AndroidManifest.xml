@@ -31,6 +31,8 @@
         <activity android:name=".EpisodeActivity" android:label="Episode" />
         <activity android:name=".SettingsActivity" android:label="Settings" />
         <activity android:name=".CartoonVideoActivity" android:label="Video to cartoon" />
+        <activity android:name=".ScriptActivity" android:label="New cartoon video" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".VideoActivity" android:label="My video" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

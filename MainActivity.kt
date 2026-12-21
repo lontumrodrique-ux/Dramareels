@@ -23,32 +23,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun build() {
         col.removeAllViews()
-        col.addView(Ui.title(this, "AI Short Drama Maker"))
-        col.addView(Ui.text(this, "Create a drama series once, then make a new 1-minute episode with one tap. Choose \"Animated cartoon\" for talking cartoon characters made free on your phone. Post on TikTok, Facebook Reels and YouTube Shorts."))
+        col.addView(Ui.title(this, "Funny Cartoon Video Maker"))
+        col.addView(Ui.text(this, "Write a short funny script (or let the AI write it). The app draws talking cartoon characters that sit, jump, point and react, adds voices, a title banner and captions, and makes a video ready for TikTok, Facebook Reels and YouTube Shorts. Free, made on your phone."))
 
-        if (Prefs(this).apiKey.isBlank()) {
-            col.addView(Ui.heading(this, "Step 1: add your free AI key"))
-            col.addView(Ui.text(this, "The app uses Google Gemini (free) to write your stories. Get a key in 1 minute, then paste it in Settings."))
-            col.addView(Ui.button(this, "Open Settings") { startActivity(Intent(this, SettingsActivity::class.java)) })
-        }
-
-        col.addView(Ui.button(this, "+  New drama series") {
-            startActivity(Intent(this, NewSeriesActivity::class.java))
+        col.addView(Ui.button(this, "✏️  Make a cartoon video from a script") {
+            startActivity(Intent(this, ScriptActivity::class.java))
         })
-        col.addView(Ui.button(this, "🎬  Turn a video into a cartoon") {
+        col.addView(Ui.button(this, "🎬  Turn a real video into a cartoon") {
             startActivity(Intent(this, CartoonVideoActivity::class.java))
         })
         col.addView(Ui.button(this, "Settings", outlined = true) {
             startActivity(Intent(this, SettingsActivity::class.java))
         })
+        if (ComicJob.running) col.addView(Ui.text(this, "⏳ ${ComicJob.status}", 14f))
 
-        val all = Store.all(this)
-        col.addView(Ui.heading(this, if (all.isEmpty()) "No series yet" else "My series"))
-        for (s in all) {
-            val eps = s.episodes.size
-            val busy = if (Jobs.running && Jobs.seriesId == s.id) "  •  making an episode..." else ""
-            col.addView(Ui.card(this, s.title, "${s.genre}  •  $eps episode${if (eps == 1) "" else "s"}$busy", {
-                startActivity(Intent(this, SeriesActivity::class.java).putExtra("id", s.id))
+        val files = (ComicMaker.videosDir(this).listFiles { f -> f.extension == "mp4" } ?: emptyArray()).sortedByDescending { it.lastModified() }
+        col.addView(Ui.heading(this, if (files.isEmpty()) "No videos yet" else "My videos"))
+        for (f in files) {
+            col.addView(Ui.card(this, ComicMaker.titleOf(f), "${f.length() / (1024 * 1024)} MB", {
+                startActivity(Intent(this, VideoActivity::class.java).putExtra("path", f.absolutePath))
             }))
         }
     }

@@ -14,7 +14,7 @@ data class Line(val speaker: String, val text: String, val emotion: String = "ne
 
 class Segment(
     val start: Long, val end: Long, var holdEnd: Long, val speaker: String?, val colorIndex: Int, val text: String,
-    val emotion: String = "neutral", val action: String = "talk"
+    val emotion: String = "neutral", val action: String = "talk", val stance: String? = null
 )
 
 class SceneSpan(val start: Long, var end: Long)

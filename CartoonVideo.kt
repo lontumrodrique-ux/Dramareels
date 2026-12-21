@@ -33,7 +33,8 @@ class CartoonVideoConverter(private val ctx: Context) {
     class Cancelled : Exception("Stopped")
 
     companion object {
-        val styles = listOf("Cartoon", "Anime", "Comic book", "Pencil sketch")
+        val styles = listOf("Flat cartoon (like animations)", "Cartoon", "Anime", "Comic book", "Pencil sketch")
+        private val modes = intArrayOf(4, 0, 1, 2, 3)
         const val MAX_SECONDS = 180
 
         private const val FRAG = """#extension GL_OES_EGL_image_external : require
@@ -52,8 +53,9 @@ vec4 quad(vec2 d, float r){
   sum /= 16.0; sq = sq / 16.0 - sum * sum;
   return vec4(sum, sq.r + sq.g + sq.b);
 }
-void main(){
-  float r = uMode == 1 ? 2.2 : (uMode == 2 ? 1.3 : 1.6);
+vec4 res;
+void body(){
+  float r = uMode == 1 ? 2.2 : (uMode == 2 ? 1.3 : (uMode == 4 ? 2.6 : 1.6));
   vec4 a = quad(vec2(-1.0,-1.0), r); vec4 b = quad(vec2(1.0,-1.0), r);
   vec4 c = quad(vec2(-1.0,1.0), r);  vec4 d = quad(vec2(1.0,1.0), r);
   vec4 m = a; if (b.w < m.w) m = b; if (c.w < m.w) m = c; if (d.w < m.w) m = d;
@@ -74,13 +76,26 @@ void main(){
   float sat = uMode == 1 ? 1.5 : (uMode == 2 ? 1.6 : 1.35);
   float L2 = lum(col);
   col = clamp(mix(vec3(L2), col, sat), 0.0, 1.0);
+  if (uMode == 4) {
+    // flat cartoon: few solid colours, bright and clean, thick dark outlines
+    vec3 f = m.rgb;
+    float LL = lum(f);
+    f = clamp(mix(vec3(LL), f, 1.55), 0.0, 1.0);
+    f = floor(f * 4.0 + 0.5) / 4.0;
+    f = mix(f, vec3(1.0), 0.10);
+    float e2 = 2.4;
+    float g2 = abs(lum(tx(vec2(e2,0.0))) - lum(tx(vec2(-e2,0.0)))) + abs(lum(tx(vec2(0.0,e2))) - lum(tx(vec2(0.0,-e2))));
+    float inkF = max(smoothstep(0.16, 0.36, mag), smoothstep(0.14, 0.30, g2));
+    res = vec4(mix(f, vec3(0.08, 0.06, 0.07), inkF * 0.95), 1.0);
+    return;
+  }
   if (uMode == 3) {
     float pencil = 1.0 - smoothstep(0.10, 0.45, mag) * 0.9;
     vec3 paper = vec3(0.97, 0.95, 0.90);
     vec3 wash = mix(paper, col, 0.35);
     float hatch = (L < 0.45 && fract((gl_FragCoord.x + gl_FragCoord.y) / 6.0) < 0.3) ? 0.82 : 1.0;
     if (L < 0.25 && fract((gl_FragCoord.x - gl_FragCoord.y) / 6.0) < 0.3) hatch *= 0.82;
-    gl_FragColor = vec4(wash * pencil * hatch, 1.0);
+    res = vec4(wash * pencil * hatch, 1.0);
     return;
   }
   if (uMode == 1) { col = pow(col, vec3(0.88)); col += 0.12 * smoothstep(0.7, 1.0, L2); }
@@ -92,12 +107,30 @@ void main(){
   float t0 = uMode == 2 ? 0.12 : (uMode == 1 ? 0.22 : 0.19);
   float ink = smoothstep(t0, t0 + 0.22, mag) * (uMode == 1 ? 0.65 : 0.9);
   col = mix(col, vec3(0.06, 0.04, 0.05), ink);
-  gl_FragColor = vec4(col, 1.0);
+  res = vec4(col, 1.0);
+}
+
+uniform sampler2D uOv;
+uniform int uHasOv;
+uniform int uRot;
+varying vec2 vPos;
+void main(){
+  body();
+  vec4 col = res;
+  if (uHasOv == 1) {
+    vec2 q = vPos;
+    if (uRot == 90) q = vec2(1.0 - vPos.y, vPos.x);
+    else if (uRot == 180) q = vec2(1.0 - vPos.x, 1.0 - vPos.y);
+    else if (uRot == 270) q = vec2(vPos.y, 1.0 - vPos.x);
+    vec4 ov = texture2D(uOv, q);
+    col.rgb = col.rgb * (1.0 - ov.a) + ov.rgb;
+  }
+  gl_FragColor = vec4(col.rgb, 1.0);
 }
 """
 
-        private const val VERT = """attribute vec4 aPos; attribute vec4 aTex; uniform mat4 uTexM; varying vec2 vTex;
-void main(){ gl_Position = aPos; vTex = (uTexM * aTex).xy; }"""
+        private const val VERT = """attribute vec4 aPos; attribute vec4 aTex; uniform mat4 uTexM; varying vec2 vTex; varying vec2 vPos;
+void main(){ gl_Position = aPos; vTex = (uTexM * aTex).xy; vPos = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5); }"""
     }
 
     /** Video length in seconds (0 if unknown). */
@@ -109,7 +142,10 @@ void main(){ gl_Position = aPos; vTex = (uTexM * aTex).xy; }"""
         (d / 1000).toInt()
     } catch (e: Exception) { 0 }
 
-    fun convert(src: Uri, out: File, style: Int, keepSound: Boolean, progress: (Float) -> Unit, cancelled: () -> Boolean): Boolean {
+    fun convert(
+        src: Uri, out: File, style: Int, keepSound: Boolean, title: String, caption: String,
+        progress: (Float) -> Unit, cancelled: () -> Boolean
+    ): Boolean {
         val ex = MediaExtractor()
         ex.setDataSource(ctx, src, null)
         var vTrack = -1; var aTrack = -1
@@ -157,7 +193,12 @@ void main(){ gl_Position = aPos; vTex = (uTexM * aTex).xy; }"""
         var audioFormat: MediaFormat? = if (keepSound && aTrack >= 0) ex.getTrackFormat(aTrack) else null
 
         val egl = EglWindow(encSurface)
-        val gl = FilterDrawer(style, outW, outH)
+        val rot = ((rotation % 360) + 360) % 360
+        val dispW = if (rot == 90 || rot == 270) outH else outW
+        val dispH = if (rot == 90 || rot == 270) outW else outH
+        val overlay = if (title.isNotBlank() || caption.isNotBlank()) Overlay.make(dispW, dispH, title.trim(), caption.trim()) else null
+        val gl = FilterDrawer(modes[style.coerceIn(0, modes.size - 1)], outW, outH, overlay, rot)
+        overlay?.recycle()
         val thread = HandlerThread("cartoon-frames").apply { start() }
         val lock = Object()
         var frameReady = false
@@ -295,8 +336,9 @@ void main(){ gl_Position = aPos; vTex = (uTexM * aTex).xy; }"""
     }
 
     /** Draws the decoded frame through the cartoon filter. */
-    private class FilterDrawer(private val style: Int, private val w: Int, private val h: Int) {
+    private class FilterDrawer(private val style: Int, private val w: Int, private val h: Int, overlay: android.graphics.Bitmap?, private val rot: Int) {
         val texId: Int
+        private var ovId = 0
         private val program: Int
         private val quad: FloatBuffer
 
@@ -318,6 +360,17 @@ void main(){ gl_Position = aPos; vTex = (uTexM * aTex).xy; }"""
             GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
             GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            if (overlay != null) {
+                val o = IntArray(1)
+                GLES20.glGenTextures(1, o, 0)
+                ovId = o[0]
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ovId)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, overlay, 0)
+            }
         }
 
         private fun shader(type: Int, src: String): Int {
@@ -339,6 +392,14 @@ void main(){ gl_Position = aPos; vTex = (uTexM * aTex).xy; }"""
             GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "uTexM"), 1, false, texM, 0)
             GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uPx"), 1f / w, 1f / h)
             GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uMode"), style)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uHasOv"), if (ovId != 0) 1 else 0)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uRot"), rot)
+            if (ovId != 0) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ovId)
+                GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uOv"), 1)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            }
             val aPos = GLES20.glGetAttribLocation(program, "aPos")
             val aTex = GLES20.glGetAttribLocation(program, "aTex")
             quad.position(0)
@@ -352,7 +413,42 @@ void main(){ gl_Position = aPos; vTex = (uTexM * aTex).xy; }"""
 
         fun release() {
             GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
+            if (ovId != 0) GLES20.glDeleteTextures(1, intArrayOf(ovId), 0)
             GLES20.glDeleteProgram(program)
         }
+    }
+}
+
+/** Red title banner and a caption, drawn once and laid over every frame (like popular cartoon reels). */
+object Overlay {
+    fun make(w: Int, h: Int, title: String, caption: String): android.graphics.Bitmap {
+        val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        val unit = w / 720f
+        val bold = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        if (title.isNotEmpty()) {
+            val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; typeface = bold; textAlign = android.graphics.Paint.Align.CENTER; textSize = 42f * unit }
+            while (tp.measureText(title) > w * 0.86f && tp.textSize > 20f * unit) tp.textSize -= 2f * unit
+            val tw = tp.measureText(title) + 46f * unit
+            val top = h * 0.04f
+            val r = android.graphics.RectF(w / 2f - tw / 2f, top, w / 2f + tw / 2f, top + tp.textSize + 32f * unit)
+            val bp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            bp.color = android.graphics.Color.argb(90, 0, 0, 0)
+            c.drawRoundRect(android.graphics.RectF(r.left + 4 * unit, r.top + 6 * unit, r.right + 4 * unit, r.bottom + 6 * unit), 14f * unit, 14f * unit, bp)
+            bp.color = 0xFFE53935.toInt()
+            c.drawRoundRect(r, 14f * unit, 14f * unit, bp)
+            c.drawText(title, w / 2f, r.top + tp.textSize + 8f * unit, tp)
+        }
+        if (caption.isNotEmpty()) {
+            val fp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; typeface = bold; textAlign = android.graphics.Paint.Align.CENTER; textSize = 46f * unit }
+            val sp = android.graphics.Paint(fp).apply { color = 0xFF111111.toInt(); style = android.graphics.Paint.Style.STROKE; strokeWidth = 9f * unit; strokeJoin = android.graphics.Paint.Join.ROUND }
+            val words = caption.split(" ").filter { it.isNotEmpty() }
+            val lines = ArrayList<String>(); var line = ""
+            for (wd in words) { val t = if (line.isEmpty()) wd else "$line $wd"; if (fp.measureText(t) <= w * 0.86f || line.isEmpty()) line = t else { lines.add(line); line = wd } }
+            if (line.isNotEmpty()) lines.add(line)
+            var y = h * 0.80f - (lines.size - 1) * fp.textSize * 1.15f / 2f
+            for (l in lines) { c.drawText(l, w / 2f, y, sp); c.drawText(l, w / 2f, y, fp); y += fp.textSize * 1.15f }
+        }
+        return b
     }
 }

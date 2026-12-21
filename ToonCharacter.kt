@@ -22,7 +22,7 @@ import kotlin.math.sqrt
  * download and no paid API. A character's look comes from its written description
  * (skin, hair, outfit, colours, glasses, beard...), so the same person looks the same in every episode.
  */
-enum class Hair { SHORT, CURLY, AFRO, BRAIDS, BUN, LONG, PONYTAIL, LOCS, BALD }
+enum class Hair { SHORT, CURLY, AFRO, BRAIDS, BUN, LONG, PONYTAIL, LOCS, BALD, WILD, SIDES }
 enum class Outfit { SHIRT, TSHIRT, SUIT, DRESS, TRADITIONAL, UNIFORM }
 enum class Age { CHILD, YOUNG, ADULT, OLD }
 enum class Build { SLIM, AVERAGE, HEAVY }
@@ -40,7 +40,9 @@ data class ToonLook(
     val beard: Boolean,
     val glasses: Boolean,
     val earrings: Boolean,
-    val headwrap: Boolean
+    val headwrap: Boolean,
+    val coat: Boolean = false,       // doctor's / scientist's white coat
+    val mustache: Boolean = false
 ) {
     companion object {
         private val skins = intArrayOf(0xFF5A3420.toInt(), 0xFF6E4029.toInt(), 0xFF7F4B2F.toInt(), 0xFF8D5A38.toInt(), 0xFF9C6644.toInt())
@@ -93,6 +95,8 @@ data class ToonLook(
             val headwrap = has(t, "headwrap", "head wrap", "headtie", "head tie", "head-tie", "duku", "gele", "turban", "headscarf", "head scarf")
             val hair = when {
                 has(t, "bald", "shaved head", "shaven") -> Hair.BALD
+                has(t, "spiky", "messy", "wild hair", "crazy hair", "scruffy", "unkempt", "spiked", "rough hair") -> Hair.WILD
+                male && has(t, "balding", "receding", "einstein", "wild grey", "wild gray") -> Hair.SIDES
                 has(t, "afro") -> Hair.AFRO
                 has(t, "braid", "cornrow", "twist") -> Hair.BRAIDS
                 has(t, "loc", "dread") -> Hair.LOCS
@@ -101,6 +105,7 @@ data class ToonLook(
                 has(t, "long hair", "long straight", "weave", "wig", "straight hair", "flowing", "long black hair", "long") && !male -> Hair.LONG
                 has(t, "curly", "curls", "kinky") -> if (male) Hair.CURLY else Hair.AFRO
                 has(t, "low cut", "low-cut", "fade", "buzz", "crew cut", "short hair", "short") -> if (male) Hair.SHORT else Hair.BUN
+                male && age == Age.OLD -> Hair.SIDES
                 male -> if (h % 3 == 0) Hair.CURLY else Hair.SHORT
                 else -> listOf(Hair.BRAIDS, Hair.BUN, Hair.AFRO, Hair.LONG, Hair.PONYTAIL)[h % 5]
             }
@@ -135,10 +140,12 @@ data class ToonLook(
             }
             return ToonLook(
                 male, skin, hair, hairColor, outfit, c1, c2, age, build,
-                beard = male && has(t, "beard", "goatee", "stubble", "moustache", "mustache"),
+                beard = male && has(t, "beard", "goatee", "stubble"),
                 glasses = has(t, "glasses", "spectacles", "specs"),
                 earrings = !male && (has(t, "earring", "hoops") || (h % 2 == 0 && age != Age.CHILD)),
-                headwrap = headwrap
+                headwrap = headwrap,
+                coat = has(t, "lab coat", "white coat", "doctor", "nurse", "scientist", "coat", "professor"),
+                mustache = male && has(t, "moustache", "mustache")
             )
         }
     }
