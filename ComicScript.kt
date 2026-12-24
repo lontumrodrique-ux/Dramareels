@@ -56,7 +56,9 @@ Doctor (stands, angry, pointing): Get out, you rascal! You'll drive me crazy too
         return when {
             n.contains("doctor") || n.contains("doc") || n.contains("professor") -> if (female) "woman, 45, bun, glasses, white lab coat" else "old man, 62, grey hair, round glasses, moustache, white lab coat"
             n.contains("nurse") -> "woman, 30, bun, white coat"
-            n.contains("boss") || n.contains("ceo") || n.contains("manager") || n.contains("lawyer") -> if (female) "woman, 40, bun, red suit" else "man, 45, bald, beard, navy suit, red tie, heavy"
+            n.contains("judge") || n.contains("magistrate") -> if (female) "woman, 55, glasses, red judge robe, court wig" else "old man, 65, glasses, red judge robe, court wig"
+            n.contains("lawyer") || n.contains("barrister") || n.contains("attorney") -> if (female) "woman, 40, black court gown, court wig" else "man, 42, black court gown, court wig"
+            n.contains("boss") || n.contains("ceo") || n.contains("manager") -> if (female) "woman, 40, bun, red suit" else "man, 45, bald, beard, navy suit, red tie, heavy"
             n.contains("pastor") || n.contains("priest") -> "man, 50, short hair, black suit, white shirt"
             n.contains("teacher") -> if (female) "woman, 35, braids, glasses, green dress" else "man, 38, short hair, glasses, white shirt, blue tie"
             n.contains("police") || n.contains("officer") -> "man, 40, short hair, navy uniform shirt"
@@ -106,6 +108,7 @@ Doctor (stands, angry, pointing): Get out, you rascal! You'll drive me crazy too
     }
 
     private fun poseOf(w: String): String? = when {
+        Regex("gavel|hammer").containsMatchIn(w) -> "gavel"
         Regex("wav|greet").containsMatchIn(w) -> "wave"
         Regex("point|accus").containsMatchIn(w) -> "point"
         Regex("cross|fold").containsMatchIn(w) -> "cross_arms"

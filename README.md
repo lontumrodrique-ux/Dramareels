@@ -32,3 +32,8 @@ Then: New drama series -> Create series -> Make Episode 1.
 - When the free limit for the day is finished, or there is no internet, the app uses the phone's own best voices.
 - Choose a voice: tap "See characters", tap a person, listen and pick. Or write it on the @ line: `@Tom: man, blue shirt, voice Puck`
 - Test it in Settings with "Test the natural voice".
+
+## New in 4.2: the courtroom
+- `Place: court` = courtroom with the judge at a high bench and people watching who react to the jokes. `Place: outside the court` = in front of the courthouse.
+- `Judge` wears a red robe and long white court wig; `Lawyer` wears a black gown, white bands and a short court wig. On an @ line write: `black court gown, court wig`.
+- New action: `(bangs gavel)`, with a knocking sound.

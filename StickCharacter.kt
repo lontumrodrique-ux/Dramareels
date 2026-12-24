@@ -32,9 +32,10 @@ class StickCharacter(val look: ToonLook) {
     private val size = if (look.age == Age.CHILD) 0.74f else 1f
     private val R = StickRig.R * (if (look.age == Age.CHILD) 1.12f else 1f)
     private val wide = when (look.build) { Build.SLIM -> 0.9f; Build.HEAVY -> 1.3f; else -> 1f }
-    private val sleeves = look.coat || (!look.bare && !look.swimsuit && look.outfit in listOf(Outfit.SUIT, Outfit.TRADITIONAL, Outfit.UNIFORM))
+    private val sleeves = look.coat || (!look.bare && !look.swimsuit && (look.robe || look.outfit in listOf(Outfit.SUIT, Outfit.TRADITIONAL, Outfit.UNIFORM)))
     private val lady = !look.male
-    private val gown = lady && !look.swimsuit && look.outfit in listOf(Outfit.DRESS, Outfit.TRADITIONAL, Outfit.UNIFORM)
+    private val robe = look.robe
+    private val gown = robe || lady && !look.swimsuit && look.outfit in listOf(Outfit.DRESS, Outfit.TRADITIONAL, Outfit.UNIFORM)
 
     val headCenterY: Float get() = (StickRig.HIP + StickRig.HEAD) * size
     fun newRig() = StickRig(look.age == Age.OLD)
@@ -95,7 +96,7 @@ class StickCharacter(val look: ToonLook) {
         ln.shader = null
         if (sleeves) {
             val col = when { look.coat -> 0xFFFAFAF8.toInt(); look.outfit == Outfit.UNIFORM -> 0xFFF6F6F2.toInt(); else -> look.color1 }
-            val w = if (look.outfit == Outfit.TRADITIONAL && !look.coat) 32f else 26f
+            val w = if (robe) 36f else if (look.outfit == Outfit.TRADITIONAL && !look.coat) 32f else 26f
             hand(c, g, i, wx, wy, f, s, false)
             ln.color = ink; ln.strokeWidth = w + OUT * 2f; c.drawPath(arm, ln)
             ln.color = col; ln.strokeWidth = w; c.drawPath(arm, ln)
@@ -158,6 +159,16 @@ class StickCharacter(val look: ToonLook) {
         }
         c.restore()
         if (g.prop[i] == "notepad") notepad(c, wx, wy, g)
+        if (g.prop[i] == "gavel") {
+            // held sideways; the wrist bend lifts it before each knock
+            c.save(); c.translate(wx, wy); c.scale(s, 1f); c.rotate(-g.armH[i].x)
+            ln.color = ink; ln.strokeWidth = 14f; c.drawLine(-6f, 0f, 54f, 0f, ln)
+            ln.color = 0xFFD9A066.toInt(); ln.strokeWidth = 7f; c.drawLine(-6f, 0f, 54f, 0f, ln)
+            p.shader = null; p.color = 0xFF8A5028.toInt(); r.set(42f, -26f, 74f, 26f); c.drawRoundRect(r, 6f, 6f, p)
+            p.color = 0xFFD9A066.toInt(); c.drawRect(42f, -13f, 74f, -7f, p); c.drawRect(42f, 7f, 74f, 13f, p)
+            ln.color = ink; ln.strokeWidth = 4.5f; c.drawRoundRect(r, 6f, 6f, ln)
+            c.restore()
+        }
     }
 
     private fun phone(c: Canvas, s: Float) {
@@ -227,7 +238,7 @@ class StickCharacter(val look: ToonLook) {
             ln.color = ink; ln.strokeWidth = 3.5f
             c.drawLine(hx, hy + 34f, hx + (kx[0] + kx[1] - sx[0] - sx[1]) * 0.36f, hy + (ky[0] + ky[1] - 2 * hy) * 0.38f, ln)
         } else if (gown) {
-            val long = look.outfit == Outfit.TRADITIONAL
+            val long = robe || look.outfit == Outfit.TRADITIONAL
             val col = if (look.outfit == Outfit.UNIFORM) look.color2 else look.color1
             val mx = (kx[0] + kx[1]) / 2f; val my = (ky[0] + ky[1]) / 2f
             val fx = (ax[0] + ax[1]) / 2f; val fy = (ay[0] + ay[1]) / 2f
@@ -247,7 +258,7 @@ class StickCharacter(val look: ToonLook) {
             else sp.quadTo(hx + (mx - hx) * 0.4f - nx * (w0 + 6f), hy + (my - hy) * 0.4f - ny * (w0 + 6f), hx + w0, hy - 10f)
             sp.close()
             p.shader = null; p.color = col; c.drawPath(sp, p)
-            if (long) { c.save(); c.clipPath(sp); pattern(c, hx, hy, 190f); c.restore() }
+            if (long && !robe) { c.save(); c.clipPath(sp); pattern(c, hx, hy, 190f); c.restore() }
             outline(c, sp, OUT)
             ln.color = ToonCharacter.shade(col, 0.72f); ln.strokeWidth = 3f
             c.drawLine(hx - 12f, hy + 30f, ex + nx * half * 0.35f, ey + ny * half * 0.35f - 8f, ln)
@@ -308,6 +319,17 @@ class StickCharacter(val look: ToonLook) {
                 r.set(m - 32f, top + 26f, m - 2f, top + 58f); c.drawArc(r, 30f, 110f, false, ln)
                 r.set(m + 2f, top + 26f, m + 32f, top + 58f); c.drawArc(r, 40f, 110f, false, ln)
             }
+            robe -> {
+                // open gown over a white shirt, with the two white court bands
+                val v = Path(); v.moveTo(m - 24f, top - 4f); v.lineTo(m + 24f, top - 4f); v.lineTo(m + 9f, bot); v.lineTo(m - 9f, bot); v.close()
+                p.color = if (look.judge) 0xFF26262E.toInt() else 0xFFF8F6F1.toInt(); c.drawPath(v, p); outline(c, v, 3f)
+                for (k in listOf(-1f, 1f)) {
+                    ln.color = ToonCharacter.shade(body, if (look.judge) 0.7f else 1.9f); ln.strokeWidth = 3f
+                    c.drawLine(m + k * 38f, top + 30f, m + k * 30f, bot, ln)
+                    val b = Path(); b.moveTo(m + k * 1f, top + 6f); b.lineTo(m + k * 13f, top + 6f); b.lineTo(m + k * 19f, top + 58f); b.lineTo(m + k * 4f, top + 58f); b.close()
+                    p.color = Color.WHITE; c.drawPath(b, p); outline(c, b, 3f)
+                }
+            }
             look.outfit == Outfit.SUIT && !look.coat -> {
                 val v = Path(); v.moveTo(m - 20f, top); v.lineTo(m + 20f, top); v.lineTo(m, top + 84f); v.close()
                 p.color = 0xFFF8F6F1.toInt(); c.drawPath(v, p); outline(c, v, 3f); tie(c, m, top)
@@ -332,7 +354,7 @@ class StickCharacter(val look: ToonLook) {
         }
         c.restore()
         outline(c, tp, OUT)
-        if (gown && look.outfit != Outfit.UNIFORM) { ln.strokeCap = Paint.Cap.BUTT; ln.color = body; ln.strokeWidth = 12f; c.drawLine(-wb + 3f, bot - 1f, wb - 3f, bot - 1f, ln); ln.strokeCap = Paint.Cap.ROUND }
+        if (gown && look.outfit != Outfit.UNIFORM && !robe) { ln.strokeCap = Paint.Cap.BUTT; ln.color = body; ln.strokeWidth = 12f; c.drawLine(-wb + 3f, bot - 1f, wb - 3f, bot - 1f, ln); ln.strokeCap = Paint.Cap.ROUND }
         if (look.coat && !look.bare) coat(c, g, top, wt, wb, m)
     }
 
@@ -499,7 +521,43 @@ class StickCharacter(val look: ToonLook) {
     }
 
     // ------------------------------------------------------------ hair
+    /** One rolled curl of a court wig. */
+    private fun curl(c: Canvas, x: Float, y: Float, w: Float, h: Float) {
+        r.set(x - w, y - h, x + w, y + h)
+        p.shader = null; p.color = 0xFFF1EDE2.toInt(); c.drawRoundRect(r, h, h, p)
+        ln.color = ink; ln.strokeWidth = 3f; c.drawRoundRect(r, h, h, ln)
+        ln.color = 0xFFB9B2A2.toInt(); ln.strokeWidth = 2.4f; c.drawLine(x - w * 0.5f, y + h * 0.15f, x + w * 0.5f, y + h * 0.15f, ln)
+    }
+
+    private fun wigFront(c: Canvas, cy: Float, t: Float) {
+        val k = t * R * 0.30f
+        val h = Path(); h.moveTo(-R * 1.10f, cy + R * 0.05f); h.cubicTo(-R * 1.30f, cy - R * 1.62f, R * 1.30f, cy - R * 1.62f, R * 1.10f, cy + R * 0.05f)
+        h.cubicTo(R * 0.94f, cy - R * 0.36f, k + R * 0.55f, cy - R * 0.56f, k, cy - R * 0.58f); h.cubicTo(k - R * 0.55f, cy - R * 0.56f, -R * 0.94f, cy - R * 0.36f, -R * 1.10f, cy + R * 0.05f); h.close()
+        p.shader = null; p.color = 0xFFF7F4EA.toInt(); c.drawPath(h, p)
+        // rows of waves over the top
+        c.save(); c.clipPath(h); ln.color = 0xFFBDB6A6.toInt(); ln.strokeWidth = 3f
+        for (q in 0..3) { path.reset(); val y = cy - R * (0.72f + q * 0.15f); var x = -R * 1.2f; path.moveTo(x, y + x * x / R * 0.26f)
+            val base = y
+            while (x < R * 1.2f) {
+                val m = x + R * 0.11f
+                val e = x + R * 0.22f
+                path.quadTo(m, base + m * m / R * 0.26f - 11f, e, base + e * e / R * 0.26f)
+                x = e
+            }
+            c.drawPath(path, ln) }
+        c.restore()
+        outline(c, h, OUT)
+        // rolled curls at the sides (longer for the judge)
+        val rows = if (look.judge) 6 else 3
+        for (s in listOf(-1f, 1f)) for (q in 0 until rows) curl(c, s * R * (1.06f + (if (look.judge) 0.02f * q else 0f)) , cy - R * 0.12f + q * R * 0.25f, R * 0.20f, R * 0.125f)
+    }
+
     private fun backHair(c: Canvas, g: StickRig) {
+        if (look.wig) {
+            val cy = StickRig.HEAD; val b = cy + R * (if (look.judge) 1.42f else 0.8f)
+            p.shader = null; p.color = 0xFFE4DECF.toInt(); r.set(-R * 1.16f, cy - R * 0.7f, R * 1.16f, b); c.drawRoundRect(r, 40f, 40f, p)
+            ln.color = ink; ln.strokeWidth = OUT; c.drawRoundRect(r, 40f, 40f, ln); return
+        }
         if (look.headwrap || noHair) return
         val cy = StickRig.HEAD; val hc = greyed(); val t = g.turn.x; val sway = -g.tilt.x * 0.9f - g.lean.x * 0.6f
         when (look.hair) {
@@ -531,6 +589,7 @@ class StickCharacter(val look: ToonLook) {
     }
 
     private fun frontHair(c: Canvas, cy: Float, t: Float) {
+        if (look.wig) { wigFront(c, cy, t); return }
         if (noHair) return
         val hc = greyed(); val k = t * R * 0.30f
         p.shader = null

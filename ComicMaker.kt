@@ -107,6 +107,8 @@ class ComicMaker(
             report("Adding background music...", 35)
             audio = withContext(Dispatchers.Default) { AudioUtil.mixUnder(audio, AudioUtil.musicPad(audio.size, "Comedy")) }
         }
+        for (s in segments) if ("gavel" in s.action)
+            for (k in 0..2) AudioUtil.knock(audio, (s.start + (k + 0.62f) * StickRig.GAVEL * rate).toInt())
         // the laugh is part of the voice track, so it also moves the mouths
         val tl = Timeline(segments, spans, audio.size.toLong(), audio.size.toLong())
 

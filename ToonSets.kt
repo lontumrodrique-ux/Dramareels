@@ -17,13 +17,15 @@ object ToonSets {
 
     val places = listOf(
         "living_room", "bedroom", "office", "street", "market", "classroom",
-        "restaurant", "hospital", "village", "church", "beach"
+        "restaurant", "hospital", "village", "church", "beach", "court", "court_outside"
     )
 
     /** Maps whatever the AI wrote to one of our places. */
     fun normalise(raw: String, visual: String = ""): String {
         val t = (raw + " " + visual).lowercase()
         fun has(vararg w: String) = w.any { t.contains(it) }
+        if (Regex("\\b(court|courtroom|courthouse|court_outside|tribunal)\\b").containsMatchIn(t))
+            return if (Regex("outside|_outside|front|steps|courthouse|street|compound").containsMatchIn(t)) "court_outside" else "court"
         if (raw.lowercase().trim() in places) return raw.lowercase().trim()
         return when {
             has("beach", "sea", "ocean", "pool", "island", "holiday", "vacation", "seaside", "limbe", "kribi") -> "beach"
@@ -62,6 +64,8 @@ object ToonSets {
             "village" -> village(c, night, seed)
             "church" -> church(c, night)
             "beach" -> beach(c, night)
+            "court" -> court(c, night)
+            "court_outside" -> courtOutside(c, night)
             else -> livingRoom(c, night)
         }
         // soft light + vignette
@@ -249,6 +253,58 @@ object ToonSets {
         s.color = dark(0xFFC9A27A.toInt(), night); s.strokeWidth = 6f; c.drawOval(50f, 920f, 670f, 1090f, s)
         plant(c, 470f, 790f, night, 0.75f)
         if (night) lampGlow(c, 360f, 600f, 520f)
+    }
+
+    private fun court(c: Canvas, night: Boolean) {
+        wall(c, night, 0xFFF0E2C6.toInt(), floor = 0xFFB98A5C.toInt())
+        // wood panels
+        box(c, -10f, 330f, 730f, 820f, 0xFFA9713F.toInt(), night, 0f)
+        for (i in 0 until 6) box(c, 12f + i * 118f, 356f, 112f + i * 118f, 790f, 0xFF98622F.toInt(), night, 5f)
+        box(c, -10f, 318f, 730f, 342f, 0xFFC08A52.toInt(), night, 0f)
+        for (x in listOf(228f, 456f)) { box(c, x, 120f, x + 36f, 330f, 0xFFF8F0DE.toInt(), night, 4f); box(c, x - 8f, 112f, x + 44f, 134f, 0xFFE8D8B4.toInt(), night, 4f) }
+        // scales of justice in a gold ring above the judge
+        p.color = dark(0xFFFFF7E4.toInt(), night); c.drawCircle(360f, 226f, 72f, p)
+        s.color = dark(0xFFC9962E.toInt(), night); s.strokeWidth = 9f; c.drawCircle(360f, 226f, 72f, s)
+        s.strokeWidth = 6f; c.drawLine(360f, 182f, 360f, 266f, s); c.drawLine(318f, 198f, 402f, 198f, s); c.drawLine(336f, 268f, 384f, 268f, s)
+        for (x in listOf(318f, 402f)) { s.strokeWidth = 3f; c.drawLine(x, 198f, x - 15f, 232f, s); c.drawLine(x, 198f, x + 15f, 232f, s); s.strokeWidth = 6f; c.drawArc(RectF(x - 17f, 218f, x + 17f, 246f), 0f, 180f, false, s) }
+        // flag of Cameroon
+        box(c, 40f, 150f, 50f, 322f, 0xFFC9A24A.toInt(), night, 3f)
+        val fl = intArrayOf(0xFF007A5E.toInt(), 0xFFCE1126.toInt(), 0xFFFCD116.toInt())
+        for (k in 0..2) { p.color = dark(fl[k], night); c.drawRect(50f + k * 46f, 158f, 96f + k * 46f, 252f, p) }
+        val st = Path(); for (k in 0 until 10) { val a = -1.5708f + k * 0.62832f; val r = if (k % 2 == 0) 19f else 8f; val x = 119f + cos(a) * r; val y = 205f + sin(a) * r; if (k == 0) st.moveTo(x, y) else st.lineTo(x, y) }; st.close()
+        p.color = dark(0xFFFCD116.toInt(), night); c.drawPath(st, p)
+        s.color = ink; s.strokeWidth = 2.5f; c.drawRect(50f, 158f, 188f, 252f, s)
+        window(c, 556f, 150f, 676f, 290f, night, null)
+        // red carpet
+        p.color = dark(0xFFB23A48.toInt(), night); val q = Path(); q.moveTo(250f, 822f); q.lineTo(470f, 822f); q.lineTo(640f, 1280f); q.lineTo(80f, 1280f); q.close(); c.drawPath(q, p)
+        if (night) lampGlow(c, 360f, 500f, 560f)
+    }
+
+    private fun courtOutside(c: Canvas, night: Boolean) {
+        sky(c, night, 800f)
+        // trees on both sides
+        for (x in listOf(20f, 700f)) {
+            box(c, x - 13f, 560f, x + 13f, 830f, 0xFF7A5232.toInt(), night, 4f)
+            p.color = dark(0xFF3F9150.toInt(), night); c.drawCircle(x, 500f, 92f, p); c.drawCircle(x - 50f, 560f, 66f, p); c.drawCircle(x + 50f, 560f, 66f, p)
+        }
+        // courthouse
+        box(c, 110f, 430f, 610f, 800f, 0xFFF1E4C8.toInt(), night, 0f)
+        val roof = Path(); roof.moveTo(80f, 390f); roof.lineTo(360f, 240f); roof.lineTo(640f, 390f); roof.close()
+        p.color = dark(0xFFEAD7AE.toInt(), night); c.drawPath(roof, p); s.color = ink; s.strokeWidth = 4f; c.drawPath(roof, s)
+        s.color = dark(0xFFB98A2E.toInt(), night); s.strokeWidth = 5f; c.drawLine(360f, 292f, 360f, 366f, s); c.drawLine(324f, 306f, 396f, 306f, s)
+        for (x in listOf(324f, 396f)) c.drawArc(RectF(x - 15f, 318f, x + 15f, 346f), 0f, 180f, false, s)
+        box(c, 84f, 388f, 636f, 440f, 0xFFFAF2DE.toInt(), night, 3f)
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 38f; textAlign = Paint.Align.CENTER; color = dark(0xFF5A3A1E.toInt(), night); typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD) }
+        c.drawText("COURT OF JUSTICE", 360f, 428f, tp)
+        box(c, 304f, 560f, 416f, 800f, 0xFF7E4A28.toInt(), night, 4f); s.color = ink; s.strokeWidth = 3f; c.drawLine(360f, 560f, 360f, 800f, s)
+        for (x in listOf(205f, 470f)) box(c, x, 540f, x + 46f, 640f, if (night) 0xFFFFE08A.toInt() else 0xFF9CC9E8.toInt(), false, 3f)
+        for (x in listOf(130f, 256f, 426f, 552f)) { box(c, x, 440f, x + 38f, 800f, 0xFFFFFAEC.toInt(), night, 4f); box(c, x - 8f, 440f, x + 46f, 460f, 0xFFE6D6B2.toInt(), night, 3f); box(c, x - 8f, 782f, x + 46f, 802f, 0xFFE6D6B2.toInt(), night, 3f) }
+        // steps and paved yard
+        grad(c, 0f, 800f, 720f, 1280f, dark(0xFFD9CDB4.toInt(), night), dark(0xFFB3A588.toInt(), night))
+        for (k in 0..3) box(c, 96f - k * 22f, 800f + k * 24f, 624f + k * 22f, 826f + k * 24f, 0xFFF0E7D2.toInt(), night, 2f)
+        s.color = Color.argb(45, 0, 0, 0); s.strokeWidth = 3f
+        for (y in listOf(960f, 1050f, 1165f)) c.drawLine(0f, y, 720f, y, s)
+        for (i in -4..4) c.drawLine(360f + i * 90f, 900f, 360f + i * 190f, 1280f, s)
     }
 
     private fun sky(c: Canvas, night: Boolean, bottom: Float) {

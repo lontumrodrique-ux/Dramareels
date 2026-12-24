@@ -64,6 +64,7 @@ class StickRig(private val old: Boolean) {
         const val R = 84f
         const val HEAD = -(TORSO + 70f)   // head centre above the hip
         const val STRIDE = 92f
+        const val GAVEL = 0.56f            // seconds for one knock of the gavel
     }
 
     class ArmG { var a = 12f; var f = -4f; var h = 0f; var hand = Hand.RELAX; var prop = "" }
@@ -170,6 +171,10 @@ class StickRig(private val old: Boolean) {
                 else if ((g.lineTime / 1.6f).toInt() % 2 == 0) set(L, 30f, 120f, Hand.OPEN, 0f)
             "wave" -> set(L, 74f, 162f + 17f * sin(t * 7.5f), Hand.OPEN)
             "point" -> set(L, 44f, 82f, Hand.POINT)
+            "gavel" -> { // three knocks, then the gavel rests on the block
+                val q = g.lineTime / GAVEL
+                val up = if (q < 3f) (0.5f + 0.5f * kotlin.math.cos((q % 1f) * 2f * PI.toFloat())) else 0f
+                reach(L, 62f + 26f * up, -100f - 125f * up, Hand.FIST, 75f * up); L.prop = "gavel" }
             "cross_arms" -> { set(L, 21f, -84f, Hand.RELAX, 6f); set(T, 21f, -97f, Hand.RELAX, 6f) }
             "hands_on_hips" -> { set(L, 50f, -50f, Hand.FIST); set(T, 50f, -50f, Hand.FIST) }
             "shrug" -> { set(L, 32f, 118f, Hand.OPEN, 16f); set(T, 32f, 118f, Hand.OPEN, 16f); sh = 11f }

@@ -39,7 +39,7 @@ class StickDirector(
     private val goal = StickGoal()
 
     /** [seat] is the chair or couch that stays in the room for this person ("" = none). */
-    private class Actor(val key: String, val ch: StickCharacter, val baseX: Float, val id: Int, val firstStance: String, val seat: String, val seatDir: Float, val rig: StickRig, val shift: Glide = Glide(6f))
+    private class Actor(val key: String, val ch: StickCharacter, val baseX: Float, val id: Int, val firstStance: String, val seat: String, val seatDir: Float, val rig: StickRig, val shift: Glide = Glide(6f), val raise: Float = 0f, val size: Float = 1f) { val judge get() = raise > 0f }
     private class Staging(val actors: List<Actor>, val segs: List<Segment>, val place: String, val night: Boolean, val scale: Float) {
         var last = -1L                       // moment last animated, so movement continues smoothly from it
         val camX = Glide(3.2f); val camY = Glide(3.2f); val camZ = Glide(3.2f)
@@ -74,9 +74,16 @@ class StickDirector(
         for (s in segs) keyOf(s.speaker)?.let { if (it !in names) names.add(it) }
         val shown = names.take(3)
         val firsts = shown.map { k -> segs.firstOrNull { keyOf(it.speaker) == k && it.stance != null }?.stance ?: "stand" }
+        val court = places.getOrNull(si)?.first == "court"
+        val judge = if (court) shown.indexOfFirst { chars.getValue(it).look.judge } else -1
         val lying = shown.indices.filter { firsts[it] == "lie" }.take(1)
         val xs = FloatArray(shown.size)
-        if (lying.isNotEmpty()) {
+        if (court) {
+            // the judge sits high in the middle, everyone else stands on the two sides
+            val spots = floatArrayOf(0.16f, 0.85f, 0.5f)
+            shown.indices.filter { it != judge }.forEachIndexed { j, i -> xs[i] = spots[j] }
+            if (judge >= 0) xs[judge] = 0.5f
+        } else if (lying.isNotEmpty()) {
             // the couch needs room: put it on the right and everyone else on the left
             xs[lying[0]] = 0.59f
             val others = shown.indices.filter { it != lying[0] }
@@ -89,13 +96,13 @@ class StickDirector(
         val mid = if (xs.isEmpty()) 0.5f else xs.average().toFloat()
         val actors = shown.mapIndexed { i, k ->
             val st = segs.filter { keyOf(it.speaker) == k }.mapNotNull { it.stance }
-            val seat = if ("lie" in st) "lie" else if ("sit" in st) "sit" else ""
+            val seat = if (court) "" else if ("lie" in st) "lie" else if ("sit" in st) "sit" else ""
             val dir = if (seat == "lie") (if (xs[i] > 0.5f) -1f else 1f) else if (xs[i] <= mid) 1f else -1f
             val ch = chars.getValue(k)
-            Actor(k, ch, xs[i] * w, abs(k.hashCode()) % 997, firsts[i], seat, dir, ch.newRig())
+            Actor(k, ch, xs[i] * w, abs(k.hashCode()) % 997, if (court) "stand" else firsts[i], seat, dir, ch.newRig(), raise = if (i == judge) h * 0.186f else 0f, size = if (i == judge) 0.88f else 1f)
         }
         val pl = places.getOrNull(si) ?: Pair("living_room", false)
-        val sc = h / 1280f * (if (shown.size >= 3) 1.08f else 1.25f)
+        val sc = h / 1280f * (if (shown.size >= 3 || court) 1.08f else 1.25f)
         return Staging(actors, segs, pl.first, pl.second, sc)
     }
 
@@ -181,18 +188,39 @@ class StickDirector(
         c.translate(-fx, -fy)
         c.drawBitmap(background(si), 0f, 0f, bgPaint)
         val sc = st.scale
+        val court = st.place == "court"
+        if (court) {
+            val t = sample / rate
+            val cur = st.segs.lastOrNull { it.start <= sample }
+            val mood = if (laughStart in 0..sample) "laugh" else when {
+                cur == null -> ""
+                cur.emotion == "laugh" -> "laugh"
+                cur.emotion == "shocked" || cur.action.contains("jump") -> "gasp"
+                else -> ""
+            }
+            val at = cur?.let { s -> st.actors.indexOfFirst { it.key == keyOf(s.speaker) } } ?: -1
+            crowdAt.let { courtScene.crowd(c, w, t, if (it < 0 || sample <= it) 0f else ((sample - it) / rate).coerceAtMost(0.1f), mood, if (at >= 0) xsNow[at] / w * 2f - 1f else 0f) }
+            crowdAt = sample
+            courtScene.chair(c, w)
+            val j = st.actors.indexOfFirst { it.judge }
+            if (j >= 0) { val a = st.actors[j]; a.ch.draw(c, xsNow[j], floorY - a.raise, sc * a.size, a.rig) }
+            courtScene.bench(c, w, j >= 0 && st.actors[j].rig.prop.any { it == "gavel" })
+        }
         fun kind(a: Actor) = if (a.seat == "sit" && st.place == "beach") "lounge" else a.seat
         for (a in st.actors) if (a.seat.isNotEmpty()) a.ch.furniture(c, a.baseX, floorY, sc, kind(a), a.seatDir, seatColor(st.place, a.seat), false)
         val order = st.actors.indices.sortedBy { if (st.actors[it].rig.stance == "lie") 0 else 1 }
         for (i in order) {
             if (!shownNow[i]) continue
             val a = st.actors[i]
+            if (a.judge) continue
             a.ch.draw(c, xsNow[i], floorY + (if (a.seat.isNotEmpty() && a.rig.stance == "stand") 16f * sc else 0f), sc, a.rig)
             if (a.seat == "sit" && a.rig.stance == "sit") a.ch.furniture(c, a.baseX, floorY, sc, kind(a), a.seatDir, seatColor(st.place, a.seat), true)
         }
         c.restore()
     }
 
+    private val courtScene by lazy { CourtScene() }
+    private var crowdAt = -1L
     private val xsNow = FloatArray(3)
     private val shownNow = BooleanArray(3)
     private val walkPx = 285f        // walking speed in body units per second
@@ -210,7 +238,7 @@ class StickDirector(
             var x = a.baseX; var vis = true
             val off = if (a.baseX < w / 2f) -0.22f * w else 1.22f * w
             val units = abs(a.baseX - off) / st.scale
-            val inSeg = st.segs.firstOrNull { keyOf(it.speaker) == a.key && "walk_in" in it.action }
+            val inSeg = if (a.judge) null else st.segs.firstOrNull { keyOf(it.speaker) == a.key && "walk_in" in it.action }
             if (inSeg != null) {
                 val angry = if (inSeg.emotion == "angry") 1.35f else 1f
                 val len = (units / (walkPx * angry) * rate).toLong()
@@ -221,7 +249,7 @@ class StickDirector(
                     x = off + (a.baseX - off) * q; dist[i] = units * q; end[i] = ease((u - 0.82f) / 0.18f); dir[i] = if (a.baseX > off) 1f else -1f
                 }
             }
-            val outSeg = st.segs.lastOrNull { keyOf(it.speaker) == a.key && "walk_out" in it.action }
+            val outSeg = if (a.judge) null else st.segs.lastOrNull { keyOf(it.speaker) == a.key && "walk_out" in it.action }
             if (outSeg != null) {
                 val len = (units / walkPx * rate).toLong()
                 val ws = max(outSeg.start + (0.3f * rate).toLong(), outSeg.end - len / 3)
@@ -247,7 +275,7 @@ class StickDirector(
         if (who in 0 until n && shownNow[who] && !laughing) {
             val a = st.actors[who]
             val low = when (a.rig.stance) { "sit" -> 76f; "lie" -> 90f; else -> 0f }
-            tz = if (n > 2) 1.07f else 1.15f; tx = xsNow[who] * 0.6f + w * 0.2f; ty = floorY + (a.ch.headCenterY + low) * st.scale + h * 0.17f
+            tz = if (n > 2) 1.07f else 1.15f; tx = xsNow[who] * 0.6f + w * 0.2f; ty = floorY - a.raise + (a.ch.headCenterY + low) * st.scale * a.size + h * 0.17f
         } else { tz = 1.0f; tx = w / 2f; ty = h * 0.5f }
         if (dt == 0f) { st.camZ.snap(tz); st.camX.snap(tx); st.camY.snap(ty) }
         else { st.camZ.step(tz, dt); st.camX.step(tx, dt); st.camY.step(ty, dt) }
@@ -307,13 +335,14 @@ class StickDirector(
                 dist[i] >= 0f && end[i] < 0.6f -> 0.95f * dir[i]
                 laughing -> 0.35f * side
                 n == 1 -> 0.4f * side
+                a.judge -> if (g.action == "gavel") 0.45f else 0.6f * side
                 g.stance == "lie" -> 0.55f * a.seatDir
                 else -> 0.85f * side
             }
             // eyes: look at the other person, with a quick glance away now and then
             val gl = (t * 0.37f + a.id * 0.13f) % 1f
             g.lookX = (if (gl > 0.90f && !g.talking) 0.1f else 0.62f) * (if (g.turn >= 0f) 1f else -1f)
-            g.lookY = when { g.action == "write" -> 0.55f; g.action == "think" -> -0.6f; g.emotion == "sad" -> 0.45f; else -> 0.12f }
+            g.lookY = when { g.action == "write" -> 0.55f; g.action == "think" -> -0.6f; g.emotion == "sad" -> 0.45f; st.place == "court" && !a.judge && abs(target - w / 2f) < 2f -> -0.35f; a.judge -> 0.4f; else -> 0.12f }
             val period = 2.9f + (a.id % 17) * 0.1f
             val bl = ((t + a.id * 0.07f) % period) / 0.2f
             g.blink = if (bl < 1f) 1f - abs(bl * 2f - 1f) * abs(bl * 2f - 1f) else 0f
@@ -323,6 +352,7 @@ class StickDirector(
 
     private fun currentStance(st: Staging, i: Int, sample: Long): String {
         val a = st.actors[i]
+        if (st.place == "court") return "stand"
         return st.segs.lastOrNull { keyOf(it.speaker) == a.key && it.stance != null && it.start <= sample }?.stance ?: a.firstStance
     }
 

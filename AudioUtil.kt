@@ -127,6 +127,18 @@ object AudioUtil {
         }
     }
 
+    /** A wooden knock (the judge's gavel) added to the sound at [at]. */
+    fun knock(pcm: ShortArray, at: Int) {
+        val n = RATE / 6
+        for (i in 0 until n) {
+            val j = at + i
+            if (j < 0 || j >= pcm.size) continue
+            val t = i.toDouble() / RATE
+            val v = sin(2 * PI * 310 * t) * Math.exp(-t * 38) * 9000 + sin(2 * PI * 760 * t) * Math.exp(-t * 70) * 6000 + sin(2 * PI * 1930 * t) * Math.exp(-t * 160) * 5000
+            pcm[j] = (pcm[j] + v).toInt().coerceIn(-32768, 32767).toShort()
+        }
+    }
+
     /** Music under the voices: it drops while somebody speaks. */
     fun mixUnder(voice: ShortArray, music: ShortArray): ShortArray {
         val out = ShortArray(voice.size)

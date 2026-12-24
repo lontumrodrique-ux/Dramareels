@@ -48,7 +48,10 @@ data class ToonLook(
     val outfitGiven: Boolean = false,
     val shorts: Boolean = false,
     val bare: Boolean = false,       // shirtless
-    val swimsuit: Boolean = false
+    val swimsuit: Boolean = false,
+    val robe: Boolean = false,       // judge's or lawyer's gown with white bands
+    val wig: Boolean = false,        // white court wig
+    val judge: Boolean = false
 ) {
     companion object {
         private val skins = intArrayOf(0xFF5A3420.toInt(), 0xFF6E4029.toInt(), 0xFF7F4B2F.toInt(), 0xFF8D5A38.toInt(), 0xFF9C6644.toInt())
@@ -138,26 +141,31 @@ data class ToonLook(
             val clothes = t.replace(Regex("\\b[\\w-]+\\s+(?:[\\w-]+\\s+)?(?:skin|skinned|complexion|hair|eyes|beard)\\b"), " ")
             val found = colorWords.entries.filter { Regex("\\b${it.key}\\b").containsMatchIn(clothes) }
                 .sortedBy { clothes.indexOf(it.key) }.map { it.value }
-            val c1 = found.getOrNull(0) ?: palette[h % palette.size]
+            val judge = has(name.lowercase(), "judge", "magistrate", "justice") || has(raw, "judge", "magistrate")
+            val counsel = has(name.lowercase() + " " + raw, "barrister") || (has(name.lowercase(), "lawyer", "attorney", "prosecutor", "advocate") && !has(t, "suit", "shirt", "dress"))
+            val robe = judge || counsel || has(t, "court gown", "court robe", "lawyer gown", "lawyer's gown", "legal gown", "robe")
+            val wig = judge || counsel || has(t, "court wig", "white wig", "lawyer wig", "legal wig") || (robe && has(t, "wig"))
+            val c1 = if (robe) (if (judge) 0xFFB3202E.toInt() else 0xFF26262E.toInt()) else found.getOrNull(0) ?: palette[h % palette.size]
             val c2 = found.getOrNull(1) ?: when (outfit) {
                 Outfit.SUIT -> palette[(h / 7 + 3) % palette.size]
                 Outfit.UNIFORM -> 0xFF1F4E9C.toInt()
                 else -> palette[(h / 3 + 4) % palette.size]
             }
             return ToonLook(
-                male, skin, hair, hairColor, outfit, c1, c2, age, build,
+                male, skin, hair, hairColor, if (robe) Outfit.SUIT else outfit, c1, c2, age, build,
                 beard = male && has(t, "beard", "goatee", "stubble"),
                 glasses = has(t, "glasses", "spectacles", "specs"),
-                earrings = !male && (has(t, "earring", "hoops") || (h % 2 == 0 && age != Age.CHILD)),
-                headwrap = headwrap,
-                coat = has(t, "lab coat", "white coat", "doctor", "nurse", "scientist", "coat", "professor"),
+                earrings = !male && !wig && (has(t, "earring", "hoops") || (h % 2 == 0 && age != Age.CHILD)),
+                headwrap = headwrap && !wig,
+                coat = !robe && has(t, "lab coat", "white coat", "doctor", "nurse", "scientist", "coat", "professor"),
                 mustache = male && has(t, "moustache", "mustache"),
                 skinGiven = has(t, "skin", "complexion", "dark", "black man", "black woman", "african", "fair", "pale", "caramel", "chocolate", "ebony"),
                 hairGiven = has(t, "hair", "afro", "braid", "bun", "bald", "loc", "dread", "ponytail", "curl", "headwrap", "head wrap", "headtie", "spiky", "blonde", "blond", "fade", "low cut", "low-cut", "weave", "wig", "updo"),
                 outfitGiven = has(t, "suit", "shirt", "dress", "gown", "kaba", "agbada", "uniform", "t-shirt", "tshirt", "jeans", "coat", "traditional", "wrapper", "shorts", "swim", "bikini", "skirt", "hoodie", "jersey", "polo", "blouse", "top", "trousers", "shirtless", "topless"),
                 shorts = has(t, "shorts", "swim trunks", "trunks", "swimming trunks"),
                 bare = male && has(t, "shirtless", "topless", "bare chest", "no shirt", "swim shorts", "swim trunks", "trunks"),
-                swimsuit = !male && has(t, "swimsuit", "bikini", "swimwear", "bathing suit", "swimming costume")
+                swimsuit = !male && has(t, "swimsuit", "bikini", "swimwear", "bathing suit", "swimming costume"),
+                robe = robe, wig = wig, judge = judge
             )
         }
     }

@@ -7,13 +7,14 @@ object ComicPrompts {
 SCRIPT FORMAT (follow exactly, one item per line):
 Title: <short catchy title with 1 or 2 emoji>
 @<Name>: <look: gender and age, skin tone, hairstyle (for men usually leave it out: plain round head; or messy spiky hair, short hair, afro, grey hair; for women long hair, braids, bun, ponytail, headwrap...), clothes (shirt, suit, dress, kaba, white lab coat, school uniform...) with colours, glasses/beard/moustache if any>
-Place: <one of: office, living_room, bedroom, classroom, street, market, restaurant, hospital, village, church, beach> [add ", night" for night]
+Place: <one of: office, living_room, bedroom, classroom, street, market, restaurant, hospital, village, church, beach, court, court_outside> [add ", night" for night]
 <Name> (<directions>): <what they say, ending with 1 fitting emoji>
 
 Directions in brackets use these words only:
 - position: sitting, lying, standing (lying = on a couch; sitting = in an armchair)
 - feeling: happy, sad, angry, shocked, scared, dizzy, love, smug, laughing
-- action: walks in, walks out, jumps (at most ONCE in the whole script), waves, pointing, arms crossed, hands on hips, shrug, facepalm, on the phone, crying, thinking, scratching head, praying, dancing, writing, clapping
+- action: walks in, walks out, jumps (at most ONCE in the whole script), waves, pointing, arms crossed, hands on hips, shrug, facepalm, on the phone, crying, thinking, scratching head, praying, dancing, writing, clapping, bangs gavel (judge only)
+In a court, a character named Judge (red judge robe, court wig) sits at the high bench and a Lawyer wears "black court gown, court wig".
 Example line:  Doctor (sitting, shocked): Wait... what? 😳
 Use "Narrator: ..." only if really needed. At most 3 characters. A new "Place:" line starts a new scene (max 3 scenes).
 """
