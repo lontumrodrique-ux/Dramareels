@@ -101,7 +101,8 @@ class ScriptActivity : AppCompatActivity() {
         ComicJob.error?.let { status.text = if (it == "Stopped.") it else "Sorry: $it"; ComicJob.error = null }
         ComicJob.result?.let { f ->
             ComicJob.result = null
-            status.text = "Done! 🎉"
+            status.text = "Done! 🎉" + (if (ComicJob.warning.isEmpty()) "" else "\n" + ComicJob.warning)
+            if (ComicJob.warning.isNotEmpty()) Toast.makeText(this, ComicJob.warning, Toast.LENGTH_LONG).show()
             startActivity(Intent(this, VideoActivity::class.java).putExtra("path", f.absolutePath))
         }
     }
@@ -120,14 +121,33 @@ class ScriptActivity : AppCompatActivity() {
         val script = ScriptParser.parse(scriptBox.text.toString())
         castRow.removeAllViews()
         if (script.cast.isEmpty()) { Toast.makeText(this, "No characters found yet.", Toast.LENGTH_SHORT).show(); return }
+        val voices = VoiceCast.pick(script.cast)
+        status.text = "Tap a character to choose another voice."
         for (cm in script.cast) {
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, Ui.dp(this@ScriptActivity, 8), Ui.dp(this@ScriptActivity, 8), 0) }
             box.addView(ImageView(this).apply {
                 setImageBitmap(portrait(cm))
                 layoutParams = LinearLayout.LayoutParams(Ui.dp(this@ScriptActivity, 120), Ui.dp(this@ScriptActivity, 180))
             })
-            box.addView(Ui.text(this, cm.name, 13f))
+            box.addView(Ui.text(this, cm.name + "\n🎙 " + (voices[cm.name.lowercase()] ?: ""), 13f))
+            box.setOnClickListener { chooseVoice(cm, voices[cm.name.lowercase()] ?: "") }
             castRow.addView(box)
+        }
+    }
+
+    private fun chooseVoice(cm: CastMember, now: String) {
+        val list = VoiceCast.all.filter { it.male == cm.gender.startsWith("m") }
+        var at = list.indexOfFirst { it.name == now }.coerceAtLeast(0)
+        val d = AlertDialog.Builder(this).setTitle("Voice for ${cm.name}")
+            .setSingleChoiceItems(list.map { it.name + " – " + it.about }.toTypedArray(), at) { _, i -> at = i }
+            .setPositiveButton("Use this voice") { _, _ ->
+                scriptBox.setText(VoiceCast.choose(scriptBox.text.toString(), cm, list[at].name)); showCast()
+            }
+            .setNeutralButton("▶ Listen", null).setNegativeButton("Cancel", null).show()
+        // listening must not close the list
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { b ->
+            VoiceSample.play(this, Prefs(this).apiKey, list[at].name) { (b as TextView).text = if (it.startsWith("Loading")) "Loading..." else "▶ Listen"
+                if (it.startsWith("Sorry")) Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
         }
     }
 

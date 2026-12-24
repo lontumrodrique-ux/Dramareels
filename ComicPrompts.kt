@@ -32,6 +32,7 @@ Reply ONLY with JSON: {"script": "<the whole script, lines separated by \n>"}
     fun direct(script: String): String = """
 Here is a short comedy cartoon script. Rewrite it in the script format below WITHOUT changing the words the characters say
 (you may only fix obvious spelling). Add: a Title line if missing, an @ line describing each character's look, a Place line,
+keep any "voice <Name>" already written on an @ line,
 and directions in brackets for EVERY line that fit what is said (position, feeling, action). Add one fitting emoji at the end of each line if it has none.
 $FORMAT
 The script:

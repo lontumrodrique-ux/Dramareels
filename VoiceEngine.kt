@@ -64,9 +64,11 @@ class VoiceEngine(private val ctx: Context) {
         val t = tts
         val all = try {
             t?.voices?.filter {
-                it.locale.language == locale.language &&
+                it.locale.language == locale.language && it.quality >= Voice.QUALITY_NORMAL &&
                     !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
-            }?.sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.name })) ?: emptyList()
+            }?.sortedWith(compareBy({ it.locale.country != locale.country },
+                { !it.isNetworkConnectionRequired }, // the online versions sound much more human
+                { -it.quality }, { it.name }))?.distinctBy { it.name.removeSuffix("-network").removeSuffix("-local") } ?: emptyList()
         } catch (ignored: Exception) { emptyList() }
 
         val males = all.filter { guessMale(it) == true }.toMutableList()
@@ -83,12 +85,12 @@ class VoiceEngine(private val ctx: Context) {
         for (c in chars) {
             val spec = if (c.isMale) {
                 val v = if (males.isNotEmpty()) males[m % males.size] else default
-                val pitch = if (males.isNotEmpty()) 0.95f - 0.06f * (m / maxOf(1, males.size)) else 0.78f + 0.08f * m
+                val pitch = if (males.isNotEmpty()) 1.0f - 0.05f * (m / maxOf(1, males.size)) else 0.86f + 0.05f * m
                 m++
                 VoiceSpec(v, pitch.coerceIn(0.6f, 1.2f), 1.0f)
             } else {
                 val v = if (females.isNotEmpty()) females[f % females.size] else default
-                val pitch = if (females.isNotEmpty()) 1.05f + 0.06f * (f / maxOf(1, females.size)) else 1.15f + 0.1f * f
+                val pitch = if (females.isNotEmpty()) 1.0f + 0.05f * (f / maxOf(1, females.size)) else 1.1f + 0.05f * f
                 f++
                 VoiceSpec(v, pitch.coerceIn(0.8f, 1.5f), 1.02f)
             }
@@ -97,7 +99,22 @@ class VoiceEngine(private val ctx: Context) {
         return cast
     }
 
+    private var onlineFailed = false
+
     suspend fun synth(text: String, spec: VoiceSpec, out: File): Boolean {
+        val online = spec.voice?.isNetworkConnectionRequired == true
+        if (!online || !onlineFailed) {
+            if (synthOnce(text, spec, out, if (online) 25_000 else 60_000) && out.length() > 1000) return true
+            if (!online) return false
+            onlineFailed = true
+        }
+        // no internet: the same voice stored on the phone, if it is there
+        val name = spec.voice?.name?.replace("-network", "-local")
+        val local = try { tts?.voices?.firstOrNull { it.name == name } } catch (e: Exception) { null } ?: tts?.defaultVoice
+        return synthOnce(text, spec.copy(voice = local), out, 60_000)
+    }
+
+    private suspend fun synthOnce(text: String, spec: VoiceSpec, out: File, wait: Long): Boolean {
         val t = tts ?: return false
         try {
             if (spec.voice != null) t.setVoice(spec.voice)
@@ -113,7 +130,7 @@ class VoiceEngine(private val ctx: Context) {
             pending.remove(id)
             return false
         }
-        return withTimeoutOrNull(60_000) { done.await() } ?: false
+        return withTimeoutOrNull(wait) { done.await() } ?: false
     }
 
     fun shutdown() {

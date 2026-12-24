@@ -52,6 +52,9 @@ class Prefs(ctx: Context) {
     var music: Boolean
         get() = p.getBoolean("music", true)
         set(v) = p.edit().putBoolean("music", v).apply()
+    var naturalVoices: Boolean
+        get() = p.getBoolean("naturalVoices", true)
+        set(v) = p.edit().putBoolean("naturalVoices", v).apply()
     var aiLabel: Boolean
         get() = p.getBoolean("aiLabel", true)
         set(v) = p.edit().putBoolean("aiLabel", v).apply()

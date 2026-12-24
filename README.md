@@ -25,3 +25,10 @@ Then: New drama series -> Create series -> Make Episode 1.
 - Smooth movement at 30 frames a second: characters ease from one pose to the next, hold it, turn their heads, and walk with real steps.
 - No more constant jumping. A character hops once, only on a line whose direction says "jumps".
 - Directions can be combined, for example: (happy, jumps, pointing) or (walks in, hands on hips).
+
+## New in 4.1: natural voices
+- Characters are now acted by natural Google voices (Gemini, free key) that follow the feelings in the brackets: angry, scared, laughing, crying...
+- Free plan limits are small, so all lines of one character are recorded in one request, and recordings are kept: making the same script again costs nothing.
+- When the free limit for the day is finished, or there is no internet, the app uses the phone's own best voices.
+- Choose a voice: tap "See characters", tap a person, listen and pick. Or write it on the @ line: `@Tom: man, blue shirt, voice Puck`
+- Test it in Settings with "Test the natural voice".

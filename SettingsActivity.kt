@@ -27,6 +27,16 @@ class SettingsActivity : AppCompatActivity() {
         }
         col.addView(key)
 
+        col.addView(Ui.heading(this, "Voices"))
+        col.addView(Ui.text(this, "Natural voices act the words with feeling. They need internet and your free key above, and Google allows only a few videos a day for free. After that the phone's own voices are used.", 13f))
+        val natural = SwitchMaterial(this).apply { text = "Natural actor voices"; isChecked = prefs.naturalVoices }
+        col.addView(natural)
+        val said = Ui.text(this, "", 13f)
+        col.addView(Ui.button(this, "▶ Test the natural voice", outlined = true) {
+            VoiceSample.play(this, key.text.toString().trim(), "Puck") { said.text = it }
+        })
+        col.addView(said)
+
         col.addView(Ui.heading(this, "AI model"))
         col.addView(Ui.text(this, "Leave as it is unless Google changes model names.", 13f))
         val model = Ui.input(this, Prefs.DEFAULT_MODEL, prefs.model)
@@ -52,6 +62,7 @@ class SettingsActivity : AppCompatActivity() {
             prefs.model = model.text.toString()
             prefs.captionSize = size.selectedItemPosition
             prefs.music = music.isChecked
+            prefs.naturalVoices = natural.isChecked
             prefs.aiLabel = label.isChecked
             prefs.imageUrl = img.text.toString()
             Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()

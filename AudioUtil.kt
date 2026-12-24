@@ -60,13 +60,87 @@ object AudioUtil {
         if (from == to || src.isEmpty()) return src
         val n = (src.size.toLong() * to / from).toInt()
         val ratio = from.toDouble() / to
+        // smooth (windowed sinc) conversion: joining the dots with straight lines makes voices sound metallic
+        val half = 12
+        val steps = 256
+        val cut = minOf(1.0, to.toDouble() / from) * 0.96
+        val table = Array(steps + 1) { p ->
+            val fr = p.toDouble() / steps
+            val w = FloatArray(half * 2) { k ->
+                val d = k - half + 1 - fr
+                val s = if (abs(d) < 1e-9) cut else sin(PI * d * cut) / (PI * d)
+                val e = d / half
+                (s * (if (abs(e) >= 1) 0.0 else 0.42 + 0.5 * kotlin.math.cos(PI * e) + 0.08 * kotlin.math.cos(2 * PI * e))).toFloat()
+            }
+            val sum = w.sum()
+            FloatArray(w.size) { w[it] / sum }
+        }
         return ShortArray(n) { i ->
             val x = i * ratio
-            val i0 = x.toInt().coerceAtMost(src.size - 1)
-            val i1 = (i0 + 1).coerceAtMost(src.size - 1)
-            val fr = x - i0
-            (src[i0] * (1 - fr) + src[i1] * fr).toInt().toShort()
+            val i0 = x.toInt()
+            val w = table[((x - i0) * steps + 0.5).toInt()]
+            var s = 0f
+            for (k in w.indices) {
+                val j = i0 + k - half + 1
+                if (j >= 0 && j < src.size) s += src[j] * w[k]
+            }
+            s.toInt().coerceIn(-32768, 32767).toShort()
         }
+    }
+
+    /** Wraps raw 16-bit mono sound in a .wav header. */
+    fun wavBytes(pcm: ByteArray, sampleRate: Int): ByteArray {
+        val b = ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt(36 + pcm.size).put("WAVEfmt ".toByteArray()).putInt(16)
+            .putShort(1).putShort(1).putInt(sampleRate).putInt(sampleRate * 2).putShort(2).putShort(16)
+            .put("data".toByteArray()).putInt(pcm.size).put(pcm)
+        return b.array()
+    }
+
+    fun toWav(pcm: ShortArray): ByteArray {
+        val b = ByteBuffer.allocate(pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        for (s in pcm) b.putShort(s)
+        return wavBytes(b.array(), RATE)
+    }
+
+    /** Every line equally loud and full, without distortion or clicks at the edges. */
+    fun level(pcm: ShortArray, loudness: Float = 4600f): ShortArray {
+        val win = RATE / 50
+        if (pcm.size < win * 2) return pcm
+        val r = FloatArray(pcm.size / win) { i ->
+            var s = 0.0
+            for (j in i * win until (i + 1) * win) { val v = pcm[j].toDouble(); s += v * v }
+            kotlin.math.sqrt(s / win).toFloat()
+        }
+        val top = r.maxOrNull() ?: 0f
+        if (top < 60f) return pcm
+        val speech = r.filter { it > top * 0.15f }
+        val gain = (loudness / speech.average()).coerceIn(0.2, 8.0)
+        val fade = RATE / 125
+        return ShortArray(pcm.size) { i ->
+            var v = pcm[i] * gain / 32768.0
+            val a = abs(v)
+            if (a > 0.6) v = (if (v < 0) -1 else 1) * (0.6 + 0.35 * kotlin.math.tanh((a - 0.6) / 0.35))
+            val edge = minOf(i, pcm.size - 1 - i)
+            if (edge < fade) v *= edge.toDouble() / fade
+            (v * 32767).toInt().toShort()
+        }
+    }
+
+    /** Music under the voices: it drops while somebody speaks. */
+    fun mixUnder(voice: ShortArray, music: ShortArray): ShortArray {
+        val out = ShortArray(voice.size)
+        var level = 0f
+        var g = 0.8f
+        for (i in voice.indices) {
+            val a = abs(voice[i].toInt()).toFloat()
+            level = if (a > level) level + (a - level) * 0.01f else level * 0.99995f
+            val want = if (level > 500f) 0.3f else 0.8f
+            g += (want - g) * 0.0002f
+            val m = if (i < music.size) music[i] * g else 0f
+            out[i] = (voice[i] + m).toInt().coerceIn(-32768, 32767).toShort()
+        }
+        return out
     }
 
     /** Cuts the silence TTS engines add at the start and end, so the drama feels fast. */

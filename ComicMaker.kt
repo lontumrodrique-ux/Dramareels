@@ -34,8 +34,11 @@ class ComicMaker(
         report("Getting the voices ready...", 3)
         val voice = VoiceEngine(ctx)
         val french = Regex("\\b(je|tu|vous|est|les|des|une|pourquoi|bonjour|merci)\\b").findAll(script.scenes.joinToString(" ") { s -> s.lines.joinToString(" ") { it.text } }.lowercase()).count() > 4
-        val ttsOk = withContext(Dispatchers.Main) { voice.init(if (french) Locale.FRANCE else Locale.US) }
-        if (!ttsOk) throw IOException("Text-to-speech is not available. Install 'Speech Services by Google' from Play Store.")
+        val natural = if (prefs.naturalVoices) recordNatural() else emptyMap()
+        val laughs = natural[-1] ?: emptyList()
+        val needPhone = natural.size - (if (laughs.isEmpty()) 0 else 1) < script.lineCount || (laughEnding && laughs.isEmpty())
+        val ttsOk = needPhone && withContext(Dispatchers.Main) { voice.init(if (french) Locale.FRANCE else Locale.US) }
+        if (needPhone && !ttsOk && natural.isEmpty()) throw IOException("Text-to-speech is not available. Install 'Speech Services by Google' from Play Store.")
         val cast = voice.buildCast(script.cast.map { DramaCharacter(it.name, it.gender, "", it.look) })
 
         val rate = AudioUtil.RATE
@@ -59,9 +62,10 @@ class ComicMaker(
                         val spec = cast[name?.lowercase() ?: "narrator"] ?: cast.getValue("narrator")
                         val say = ScriptParser.spoken(line.text)
                         var audio = ShortArray(0)
-                        if (say.isNotEmpty()) {
+                        natural[done]?.firstOrNull()?.let { audio = AudioUtil.level(AudioUtil.trim(it)) }
+                        if (audio.isEmpty() && say.isNotEmpty() && ttsOk) {
                             val wav = File(work, "line_$done.wav")
-                            if (voice.synth(say, spec, wav)) audio = AudioUtil.trim(AudioUtil.readWav(wav))
+                            if (voice.synth(say, spec, wav)) audio = AudioUtil.level(AudioUtil.trim(AudioUtil.readWav(wav)))
                             wav.delete()
                         }
                         if (audio.isEmpty()) audio = ShortArray((maxOf(3, say.split(" ").size) * 0.3 * rate).toInt())
@@ -83,7 +87,7 @@ class ComicMaker(
                     val first = script.cast.firstOrNull()?.name?.lowercase()
                     val spec = cast[first ?: "narrator"] ?: cast.getValue("narrator")
                     val wav = File(work, "laugh.wav")
-                    var audio = if (voice.synth("Ha ha ha ha ha ha!", spec.copy(pitch = spec.pitch * 1.1f, rate = 1.25f), wav)) AudioUtil.trim(AudioUtil.readWav(wav)) else ShortArray(0)
+                    var audio = if (laughs.isNotEmpty()) together(laughs) else if (ttsOk && voice.synth("Ha ha ha ha ha ha!", spec.copy(pitch = spec.pitch * 1.1f, rate = 1.25f), wav)) AudioUtil.level(AudioUtil.trim(AudioUtil.readWav(wav))) else ShortArray(0)
                     wav.delete()
                     val minLen = (2.2 * rate).toInt()
                     if (audio.size < minLen) audio = audio + ShortArray(minLen - audio.size)
@@ -101,7 +105,7 @@ class ComicMaker(
         val env = ToonDirector.envelope(audio)
         if (prefs.music) {
             report("Adding background music...", 35)
-            audio = withContext(Dispatchers.Default) { AudioUtil.mix(audio, AudioUtil.musicPad(audio.size, "Comedy")) }
+            audio = withContext(Dispatchers.Default) { AudioUtil.mixUnder(audio, AudioUtil.musicPad(audio.size, "Comedy")) }
         }
         // the laugh is part of the voice track, so it also moves the mouths
         val tl = Timeline(segments, spans, audio.size.toLong(), audio.size.toLong())
@@ -130,6 +134,61 @@ class ComicMaker(
         return out
     }
 
+    /**
+     * Records the acted voices, one request per character. Key = line number; -1 = everybody's final laugh.
+     * Lines that are missing from the result are read by the phone's own voice.
+     */
+    private suspend fun recordNatural(): Map<Int, List<ShortArray>> = withContext(Dispatchers.IO) {
+        val out = HashMap<Int, List<ShortArray>>()
+        if (prefs.apiKey.isBlank()) {
+            warning = "Add your free Gemini key in Settings to get the natural voices. This video uses the phone's voices."
+            return@withContext out
+        }
+        val service = NaturalVoice.of(ctx, prefs.apiKey)
+        val voices = VoiceCast.pick(script.cast)
+        val lines = script.scenes.flatMap { it.lines }
+        val people = lines.indices.filter { ScriptParser.spoken(lines[it].text).isNotEmpty() }
+            .groupBy { lines[it].speaker?.lowercase() ?: "narrator" }
+        val laughs = ArrayList<ShortArray>()
+        var n = 0
+        for ((who, idx) in people) {
+            ensureActive()
+            report("Recording natural voices: ${lines[idx[0]].speaker ?: "Narrator"} (${n + 1}/${people.size})...", 4 + 24 * n / people.size)
+            n++
+            val says = idx.map { i ->
+                val l = lines[i]
+                Say(ScriptParser.spoken(l.text), VoiceCast.style(l.emotion, l.action, l.stance),
+                    if ("laugh" in l.action) "laugh" else if ("shocked" in l.action) "gasp" else "")
+            }
+            val laugh = laughEnding && who != "narrator"
+            try {
+                val rec = service.speak(voices[who] ?: voices.getValue("narrator"),
+                    if (laugh) says + Say("Ha ha ha ha ha!", "laughing out loud, uncontrollable belly laugh", "laugh") else says) { report(it, 5) }
+                idx.forEachIndexed { k, i -> out[i] = listOf(rec[k]) }
+                if (laugh) laughs.add(rec.last())
+            } catch (e: IOException) {
+                val names = people.keys.drop(n - 1).size
+                warning = "Natural voices: ${e.message}. " + (if (names == people.size) "This video uses" else "Some characters use") + " the phone's voices."
+                if (e is QuotaException || people.size == 1) break
+            }
+        }
+        if (laughs.isNotEmpty()) out[-1] = laughs
+        out
+    }
+
+    var warning = ""
+        private set
+
+    /** Everybody laughs at the same time, each starting a moment after the other. */
+    private fun together(all: List<ShortArray>): ShortArray {
+        val parts = all.map { AudioUtil.level(AudioUtil.trim(it), if (all.size > 1) 3600f else 4600f) }
+        val step = AudioUtil.RATE / 5
+        val sum = IntArray(minOf(parts.withIndex().maxOf { (i, p) -> i * step + p.size }, AudioUtil.RATE * 5))
+        for ((i, p) in parts.withIndex()) for (j in p.indices) if (i * step + j < sum.size) sum[i * step + j] += p[j].toInt()
+        val fade = AudioUtil.RATE / 3
+        return ShortArray(sum.size) { i -> (sum[i] * minOf(1f, (sum.size - i) / fade.toFloat())).toInt().coerceIn(-31000, 31000).toShort() }
+    }
+
     companion object {
         fun videosDir(ctx: Context) = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "videos").apply { mkdirs() }
         fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().replace(Regex("\\s+"), "_").take(40)
@@ -147,18 +206,21 @@ object ComicJob {
     var percent = 0
     var result: File? = null
     var error: String? = null
+    var warning = ""
     var listener: (() -> Unit)? = null
     val running: Boolean get() = job?.isActive == true
 
     fun start(ctx: Context, script: ComicScript, laugh: Boolean) {
         if (running) return
-        result = null; error = null; status = "Starting..."; percent = 0
+        result = null; error = null; warning = ""; status = "Starting..."; percent = 0
         val app = ctx.applicationContext
         job = scope.launch {
             try {
-                result = ComicMaker(app, script, laugh) { s, p ->
+                val maker = ComicMaker(app, script, laugh) { s, p ->
                     scope.launch { status = s; percent = p; listener?.invoke() }
-                }.make()
+                }
+                result = maker.make()
+                warning = maker.warning
             } catch (e: kotlinx.coroutines.CancellationException) {
                 error = "Stopped."
             } catch (e: Throwable) {

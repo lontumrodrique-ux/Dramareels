@@ -13,7 +13,7 @@ package com.lontum.dramareels
  *
  * Words in brackets are directions: how the character sits/stands, feels and moves.
  */
-data class CastMember(var name: String, var gender: String, var look: String)
+data class CastMember(var name: String, var gender: String, var look: String, var voice: String = "")
 
 data class ComicLine(val speaker: String?, val text: String, val emotion: String, val action: String, val stance: String?)
 
@@ -171,8 +171,8 @@ Doctor (stands, angry, pointing): Get out, you rascal! You'll drive me crazy too
                 low.startsWith("title:") -> { title = line.substringAfter(":").trim(); continue }
                 line.startsWith("@") && line.contains(Regex("[:=]")) -> {
                     val name = line.substring(1).split(Regex("[:=]"), 2)[0].trim()
-                    val look = line.split(Regex("[:=]"), 2).getOrElse(1) { "" }.trim()
-                    if (name.isNotEmpty()) cast[name.lowercase()] = CastMember(name, if (isFemale(name, look)) "female" else "male", look)
+                    val (look, voice) = VoiceCast.split(line.split(Regex("[:=]"), 2).getOrElse(1) { "" }.trim())
+                    if (name.isNotEmpty()) cast[name.lowercase()] = CastMember(name, if (isFemale(name, look)) "female" else "male", look, voice)
                     continue
                 }
                 Regex("^(place|scene|location|setting)\\s*[:\\-]").containsMatchIn(low) || (line.startsWith("[") && line.endsWith("]")) -> {
