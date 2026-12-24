@@ -13,7 +13,6 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * Animates a single comedy video: places the cast (standing, sitting or lying),
@@ -37,13 +36,17 @@ class StickDirector(
     private val c = Canvas(frame)
     private val bgPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val bgCache = LinkedHashMap<Int, Bitmap>()
-    private val pose = StickPose()
+    private val goal = StickGoal()
 
-    private class Actor(val key: String, val ch: StickCharacter, val baseX: Float, val phase: Float, val firstStance: String)
-    private class Staging(val actors: List<Actor>, val segs: List<Segment>, val place: String, val night: Boolean)
+    /** [seat] is the chair or couch that stays in the room for this person ("" = none). */
+    private class Actor(val key: String, val ch: StickCharacter, val baseX: Float, val id: Int, val firstStance: String, val seat: String, val seatDir: Float, val rig: StickRig, val shift: Glide = Glide(6f))
+    private class Staging(val actors: List<Actor>, val segs: List<Segment>, val place: String, val night: Boolean, val scale: Float) {
+        var last = -1L                       // moment last animated, so movement continues smoothly from it
+        val camX = Glide(3.2f); val camY = Glide(3.2f); val camZ = Glide(3.2f)
+        var shotAt = -100f; var shot = -1    // who the camera is close to, and since when
+    }
 
-    private val floorY = h * 0.82f
-    private val charScale = h * 0.52f / 600f
+    private val floorY = h * 0.845f
     private val stagings: List<Staging> = tl.scenes.indices.map { stage(it) }
 
     // text
@@ -75,17 +78,25 @@ class StickDirector(
         val xs = FloatArray(shown.size)
         if (lying.isNotEmpty()) {
             // the couch needs room: put it on the right and everyone else on the left
-            xs[lying[0]] = 0.58f
+            xs[lying[0]] = 0.59f
             val others = shown.indices.filter { it != lying[0] }
-            val spots = if (others.size == 1) listOf(0.14f) else listOf(0.13f, 0.9f)
+            val spots = if (others.size == 1) listOf(0.20f) else listOf(0.15f, 0.88f)
             others.forEachIndexed { j, i -> xs[i] = spots[j] }
         } else {
-            val spots = when (shown.size) { 1 -> listOf(0.5f); 2 -> listOf(0.3f, 0.7f); else -> listOf(0.2f, 0.5f, 0.8f) }
+            val spots = when (shown.size) { 1 -> listOf(0.5f); 2 -> listOf(0.25f, 0.75f); else -> listOf(0.18f, 0.5f, 0.82f) }
             shown.indices.forEach { xs[it] = spots[it] }
         }
-        val actors = shown.mapIndexed { i, k -> Actor(k, chars.getValue(k), xs[i] * w, (abs(k.hashCode()) % 1000) / 1000f, firsts[i]) }
+        val mid = if (xs.isEmpty()) 0.5f else xs.average().toFloat()
+        val actors = shown.mapIndexed { i, k ->
+            val st = segs.filter { keyOf(it.speaker) == k }.mapNotNull { it.stance }
+            val seat = if ("lie" in st) "lie" else if ("sit" in st) "sit" else ""
+            val dir = if (seat == "lie") (if (xs[i] > 0.5f) -1f else 1f) else if (xs[i] <= mid) 1f else -1f
+            val ch = chars.getValue(k)
+            Actor(k, ch, xs[i] * w, abs(k.hashCode()) % 997, firsts[i], seat, dir, ch.newRig())
+        }
         val pl = places.getOrNull(si) ?: Pair("living_room", false)
-        return Staging(actors, segs, pl.first, pl.second)
+        val sc = h / 1280f * (if (shown.size >= 3) 1.08f else 1.25f)
+        return Staging(actors, segs, pl.first, pl.second, sc)
     }
 
     private fun background(si: Int): Bitmap {
@@ -113,7 +124,7 @@ class StickDirector(
         return ((ln(v + 1f) - ln(250f)) / (ln(7000f) - ln(250f))).coerceIn(0f, 1f)
     }
 
-    private fun seatColor(place: String) = when (place) {
+    private fun seatColor(place: String, seat: String) = if (seat == "lie") 0xFFE6CDB0.toInt() else when (place) {
         "beach" -> 0xFFE8D9BC.toInt()
         "office", "hospital" -> 0xFF6E9A5A.toInt()
         "living_room" -> 0xFF3D6E8C.toInt()
@@ -142,114 +153,172 @@ class StickDirector(
         return frame
     }
 
+    /** Steady pace, slowing down over the last steps. */
+    private fun travel(u: Float): Float {
+        val q = u.coerceIn(0f, 1f)
+        return if (q < 0.8f) q / 0.9f else { val d = q - 0.8f; (0.8f + d - d * d / 0.4f) / 0.9f }
+    }
+
     private fun renderScene(si: Int, sample: Long) {
         val st = stagings[si]
-        val t = sample / rate
-        val walkLen = (1.2f * rate).toLong()
-        val laughing = laughStart in 0..sample
-
-        var k = -1
-        for (i in st.segs.indices) if (st.segs[i].start <= sample) k = i
-        val seg = st.segs.getOrNull(k)
-        val speakerKey = if (seg != null && sample < seg.end && !laughing) keyOf(seg.speaker) else null
-
-        val xs = FloatArray(st.actors.size)
-        val visible = BooleanArray(st.actors.size)
-        val walking = FloatArray(st.actors.size) { -1f }
-        for ((i, a) in st.actors.withIndex()) {
-            var x = a.baseX
-            var vis = true
-            val offX = if (a.baseX < w / 2f) -0.3f * w else 1.3f * w
-            val inSeg = st.segs.firstOrNull { keyOf(it.speaker) == a.key && it.action == "walk_in" }
-            if (inSeg != null) {
-                val ws = inSeg.start - (0.2f * rate).toLong()
-                if (sample < ws) vis = false
-                else if (sample < ws + walkLen) {
-                    x = offX + (a.baseX - offX) * ease((sample - ws).toFloat() / walkLen)
-                    walking[i] = (sample - ws) / rate * 1.7f
-                }
-            }
-            val outSeg = st.segs.lastOrNull { keyOf(it.speaker) == a.key && it.action == "walk_out" }
-            if (outSeg != null) {
-                val ws = max(outSeg.start, outSeg.end - walkLen + (0.3f * rate).toLong())
-                if (sample >= ws + walkLen) vis = false
-                else if (sample >= ws) {
-                    x = a.baseX + (offX - a.baseX) * ease((sample - ws).toFloat() / walkLen)
-                    walking[i] = (sample - ws) / rate * 1.7f
-                }
-            }
-            xs[i] = x; visible[i] = vis
+        val span = tl.scenes[si]
+        // Move everyone in small, even steps from the last drawn moment, so motion is always smooth
+        if (st.last < 0 || sample < st.last) { animate(st, span, sample, 0f); st.last = sample }
+        val step = (rate / 60f).toLong()
+        while (st.last < sample) {
+            val nx = min(sample, st.last + step)
+            animate(st, span, nx, (nx - st.last) / rate)
+            st.last = nx
         }
-
-        // camera: mostly a steady wide shot, with a punch-in on big reactions
-        val idx = st.actors.indexOfFirst { it.key == speakerKey }
-        var z = 1.02f
-        var fx = w / 2f
-        var fy = h * 0.5f
-        val big = seg != null && (seg.emotion in listOf("angry", "shocked", "scared", "dizzy") || seg.action in listOf("point", "facepalm", "cry"))
-        if (idx >= 0 && visible[idx] && big && walking[idx] < 0f && st.actors.size > 1) {
-            val a = st.actors[idx]
-            z = 1.32f
-            fx = xs[idx]
-            fy = floorY + a.ch.headCenterY * charScale + h * 0.16f
-        }
-        if (laughing) { z = 1.06f; fx = w / 2f; fy = h * 0.5f }
-        val segLen = if (seg != null) max(1L, seg.holdEnd - seg.start) else 1L
-        val prog = if (seg != null) ((sample - seg.start).toFloat() / segLen).coerceIn(0f, 1f) else 0f
-        z *= 1f + 0.03f * prog
+        val z = st.camZ.x
         val anchorY = h * 0.5f
         val halfW = w / (2f * z)
-        fx = fx.coerceIn(halfW, w - halfW)
-        fy = fy.coerceIn(anchorY / z, h - (h - anchorY) / z)
-
+        val fx = st.camX.x.coerceIn(halfW, max(halfW, w - halfW))
+        val fy = st.camY.x.coerceIn(anchorY / z, h - (h - anchorY) / z)
         c.save()
         c.translate(w / 2f, anchorY)
         c.scale(z, z)
         c.translate(-fx, -fy)
         c.drawBitmap(background(si), 0f, 0f, bgPaint)
-
-        // lying actors first (their couch is big), then the rest
-        val order = st.actors.indices.sortedBy { if (currentStance(st, it, sample) == "lie") 0 else 1 }
+        val sc = st.scale
+        fun kind(a: Actor) = if (a.seat == "sit" && st.place == "beach") "lounge" else a.seat
+        for (a in st.actors) if (a.seat.isNotEmpty()) a.ch.furniture(c, a.baseX, floorY, sc, kind(a), a.seatDir, seatColor(st.place, a.seat), false)
+        val order = st.actors.indices.sortedBy { if (st.actors[it].rig.stance == "lie") 0 else 1 }
         for (i in order) {
-            if (!visible[i]) continue
+            if (!shownNow[i]) continue
             val a = st.actors[i]
-            val mine = st.segs.lastOrNull { keyOf(it.speaker) == a.key && it.start <= sample }
-            pose.stance = currentStance(st, i, sample)
-            pose.emotion = mine?.emotion ?: "neutral"
-            pose.time = t + a.phase * 10f
-            pose.talking = speakerKey == a.key
-            pose.mouth = if (pose.talking) mouthAt(sample) else 0f
-            pose.mouthRound = 0.5f + 0.5f * sin(t * 9f + a.phase * 6f)
-            val period = 2.6f + a.phase * 1.8f
-            val bl = ((t + a.phase * 7f) % period) / 0.16f
-            pose.blink = if (bl < 1f) 1f - abs(bl * 2f - 1f) else 0f
-            pose.action = "idle"; pose.actionAmt = 0f
-            if (mine != null && mine.action != "talk" && mine.action != "walk_in" && mine.action != "walk_out") {
-                val a0 = mine.start - (0.15f * rate).toLong()
-                val a1 = mine.end + (0.6f * rate).toLong()
-                if (sample in a0 until a1) {
-                    pose.action = mine.action
-                    pose.actionAmt = min(ease((sample - a0) / (0.3f * rate)), ease((a1 - sample) / (0.35f * rate)))
-                }
-            }
-            if (laughing) { pose.emotion = "laugh"; pose.action = "laugh"; pose.actionAmt = 1f }
-            if (pose.talking && pose.action == "idle") pose.action = "talk"
-            pose.jump = if (pose.action == "jump") abs(sin((t - (mine?.start ?: 0L) / rate) * 5f)) * 0.55f * pose.actionAmt else 0f
-            pose.walkPhase = walking[i]
-            pose.seatColor = seatColor(st.place)
-            val target = when {
-                speakerKey != null && speakerKey != a.key -> st.actors.indexOfFirst { it.key == speakerKey }.let { if (it >= 0) xs[it] else w / 2f }
-                st.actors.size > 1 -> st.actors.indices.filter { it != i && visible[it] }.map { xs[it] }.ifEmpty { listOf(w / 2f) }.average().toFloat()
-                else -> w / 2f
-            }
-            pose.facing = if (walking[i] >= 0f) (if (a.baseX > xs[i]) 1f else -1f) else if (target >= xs[i]) 1f else -1f
-            if (abs(target - xs[i]) < 1f) pose.facing = if ((seed + si) % 2 == 0) 1f else -1f
-            if (pose.stance == "lie") pose.facing = if (xs[i] > w / 2f) -1f else 1f // head towards the near edge
-            pose.lookX = if (pose.stance == "lie") 0.2f else 0.6f
-            pose.lookY = if (pose.emotion == "sad") 0.5f else if (pose.action == "think") -0.7f else if (pose.stance == "lie") -0.6f else 0f
-            a.ch.draw(c, xs[i], floorY, charScale, pose)
+            a.ch.draw(c, xsNow[i], floorY + (if (a.seat.isNotEmpty() && a.rig.stance == "stand") 16f * sc else 0f), sc, a.rig)
+            if (a.seat == "sit" && a.rig.stance == "sit") a.ch.furniture(c, a.baseX, floorY, sc, kind(a), a.seatDir, seatColor(st.place, a.seat), true)
         }
         c.restore()
+    }
+
+    private val xsNow = FloatArray(3)
+    private val shownNow = BooleanArray(3)
+    private val walkPx = 285f        // walking speed in body units per second
+
+    /** Works out what everyone wants to do at this moment and glides them towards it. */
+    private fun animate(st: Staging, span: SceneSpan, sample: Long, dt: Float) {
+        val t = sample / rate
+        val laughing = laughStart in 0..sample
+        val seg = st.segs.lastOrNull { it.start <= sample }
+        val speakerKey = if (seg != null && sample < seg.end && !laughing) keyOf(seg.speaker) else null
+        val n = st.actors.size
+        val dist = FloatArray(n) { -1f }; val end = FloatArray(n); val dir = FloatArray(n) { 1f }
+
+        for ((i, a) in st.actors.withIndex()) {
+            var x = a.baseX; var vis = true
+            val off = if (a.baseX < w / 2f) -0.22f * w else 1.22f * w
+            val units = abs(a.baseX - off) / st.scale
+            val inSeg = st.segs.firstOrNull { keyOf(it.speaker) == a.key && "walk_in" in it.action }
+            if (inSeg != null) {
+                val angry = if (inSeg.emotion == "angry") 1.35f else 1f
+                val len = (units / (walkPx * angry) * rate).toLong()
+                val ws = max(span.start, inSeg.start - (0.9f * rate).toLong())
+                if (sample < ws) vis = false
+                else if (sample < ws + len) {
+                    val u = (sample - ws).toFloat() / len; val q = travel(u)
+                    x = off + (a.baseX - off) * q; dist[i] = units * q; end[i] = ease((u - 0.82f) / 0.18f); dir[i] = if (a.baseX > off) 1f else -1f
+                }
+            }
+            val outSeg = st.segs.lastOrNull { keyOf(it.speaker) == a.key && "walk_out" in it.action }
+            if (outSeg != null) {
+                val len = (units / walkPx * rate).toLong()
+                val ws = max(outSeg.start + (0.3f * rate).toLong(), outSeg.end - len / 3)
+                if (sample >= ws + len) vis = false
+                else if (sample >= ws) {
+                    val u = (sample - ws).toFloat() / len; val q = 1f - travel(1f - u)
+                    x = a.baseX + (off - a.baseX) * q; dist[i] = units * q; end[i] = 1f - ease(u / 0.12f); dir[i] = if (off > a.baseX) 1f else -1f
+                }
+            }
+            // someone who gets up from the couch stands a little to the outside, so people do not overlap
+            val sh = if (a.seat == "lie" && currentStance(st, i, sample) == "stand") -a.seatDir * 0.11f * w else 0f
+            if (dt == 0f) a.shift.snap(sh) else a.shift.step(sh, dt)
+            xsNow[i] = x + (if (dist[i] < 0f) a.shift.x else 0f); shownNow[i] = vis
+        }
+
+        // ---------------- camera: a calm wide shot, gliding closer for big reactions, never more often than every 3 s
+        val idx = st.actors.indexOfFirst { it.key == speakerKey }
+        val big = seg != null && (seg.emotion in listOf("angry", "shocked", "scared", "dizzy", "sad") || seg.action in listOf("facepalm", "cry"))
+        val want = if (laughing || idx < 0 || !shownNow[idx] || dist[idx] >= 0f || !big || n < 2) -1 else idx
+        if (want != st.shot && t - st.shotAt > (if (want == -1 || (st.shot >= 0 && idx >= 0 && idx != st.shot)) 1.4f else 3f)) { st.shot = want; st.shotAt = t }
+        val who = st.shot
+        val tz: Float; val tx: Float; val ty: Float
+        if (who in 0 until n && shownNow[who] && !laughing) {
+            val a = st.actors[who]
+            val low = when (a.rig.stance) { "sit" -> 76f; "lie" -> 90f; else -> 0f }
+            tz = if (n > 2) 1.07f else 1.15f; tx = xsNow[who] * 0.6f + w * 0.2f; ty = floorY + (a.ch.headCenterY + low) * st.scale + h * 0.17f
+        } else { tz = 1.0f; tx = w / 2f; ty = h * 0.5f }
+        if (dt == 0f) { st.camZ.snap(tz); st.camX.snap(tx); st.camY.snap(ty) }
+        else { st.camZ.step(tz, dt); st.camX.step(tx, dt); st.camY.step(ty, dt) }
+
+        // ---------------- people
+        for ((i, a) in st.actors.withIndex()) {
+            val g = goal
+            val mine = st.segs.lastOrNull { keyOf(it.speaker) == a.key && it.start <= sample }
+            val since = if (mine != null) (sample - mine.end) / rate else 99f       // seconds after my own line
+            g.time = t + (a.id % 100) * 0.1f
+            g.seed = a.id + (if (mine != null) st.segs.indexOf(mine) * 31 else 0)
+            g.lineTime = if (mine != null) (sample - mine.start) / rate else 0f
+            g.talking = speakerKey == a.key
+            g.mouth = if (g.talking) mouthAt(sample) else 0f
+            g.stance = if (dist[i] >= 0f) "stand" else currentStance(st, i, sample)
+            g.seatDir = a.seatDir
+
+            // feelings last through the line, then calm down
+            val feel = mine?.emotion ?: "neutral"
+            g.emotion = when {
+                laughing -> "laugh"
+                since < 1.3f -> feel
+                feel == "laugh" -> "happy"
+                feel == "shocked" || feel == "scared" -> "worry"
+                else -> feel
+            }
+            g.active = laughing || since < 1.3f
+            if (!laughing && !g.talking && since > 1.3f && seg?.emotion == "angry" && speakerKey != null && g.emotion == "neutral") g.emotion = "worry"
+
+            // actions: strike the pose, hold it through the line, relax afterwards
+            val parts = mine?.action?.split("+") ?: emptyList()
+            val act = parts.firstOrNull { it != "jump" && it != "talk" && !it.startsWith("walk") }
+            val hold = act == "write" || act == "cross_arms" || act == "hands_on_hips" || act == "phone_call"
+            g.action = when {
+                laughing -> "laugh"
+                mine != null && act != null && (since < 0.55f || (hold && since < 3.5f)) && !(act == "point" && g.lineTime > 2.6f) -> act
+                g.talking -> if (g.emotion == "laugh") "laugh" else "talk"
+                else -> "idle"
+            }
+            // a jump is one single hop at the start of the line, and never twice within 6 seconds
+            g.hop = -1f
+            if (mine != null && "jump" in parts && !laughing) {
+                val prev = st.segs.lastOrNull { it.start < mine.start && keyOf(it.speaker) == a.key && "jump" in it.action }
+                val rose = if (currentStance(st, i, mine.start - 1) != "stand") 0.55f else 0.05f      // get up first, then hop
+                val q = g.lineTime - rose
+                if (q in 0f..0.95f && (prev == null || (mine.start - prev.start) / rate > 6f)) g.hop = q
+            }
+
+            g.walkDist = dist[i]; g.walkEnd = end[i]; g.walkDir = dir[i]
+            val target = when {
+                speakerKey != null && speakerKey != a.key -> st.actors.indexOfFirst { it.key == speakerKey }.let { if (it >= 0 && shownNow[it]) xsNow[it] else w / 2f }
+                n > 1 -> (0 until n).filter { it != i && shownNow[it] }.minByOrNull { abs(xsNow[it] - xsNow[i]) }?.let { xsNow[it] } ?: (w / 2f)
+                else -> w / 2f
+            }
+            val side = if (abs(target - xsNow[i]) < 2f) (if (seed % 2 == 0) 1f else -1f) else if (target > xsNow[i]) 1f else -1f
+            g.turn = when {
+                dist[i] >= 0f && end[i] < 0.6f -> 0.95f * dir[i]
+                laughing -> 0.35f * side
+                n == 1 -> 0.4f * side
+                g.stance == "lie" -> 0.55f * a.seatDir
+                else -> 0.85f * side
+            }
+            // eyes: look at the other person, with a quick glance away now and then
+            val gl = (t * 0.37f + a.id * 0.13f) % 1f
+            g.lookX = (if (gl > 0.90f && !g.talking) 0.1f else 0.62f) * (if (g.turn >= 0f) 1f else -1f)
+            g.lookY = when { g.action == "write" -> 0.55f; g.action == "think" -> -0.6f; g.emotion == "sad" -> 0.45f; else -> 0.12f }
+            val period = 2.9f + (a.id % 17) * 0.1f
+            val bl = ((t + a.id * 0.07f) % period) / 0.2f
+            g.blink = if (bl < 1f) 1f - abs(bl * 2f - 1f) * abs(bl * 2f - 1f) else 0f
+            a.rig.update(g, dt)
+        }
     }
 
     private fun currentStance(st: Staging, i: Int, sample: Long): String {
@@ -305,7 +374,7 @@ class StickDirector(
         while (lines.size > 4 && size > 32f) { size -= 3f; capFill.textSize = size; capStroke.textSize = size; lines = wrap(text, capFill, w * 0.86f) }
         capStroke.strokeWidth = size * 0.2f
         val lineH = size * 1.18f
-        val centerY = h * 0.69f
+        val centerY = h * 0.80f
         var y = centerY - (lines.size - 1) * lineH / 2f + size * 0.35f
         c.save()
         c.scale(pop, pop, w / 2f, centerY)

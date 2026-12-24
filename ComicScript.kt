@@ -93,10 +93,19 @@ Doctor (stands, angry, pointing): Get out, you rascal! You'll drive me crazy too
         else -> null
     }
 
-    fun actionOf(w: String): String? = when {
-        Regex("enter|walks in|comes in|arriv").containsMatchIn(w) -> "walk_in"
-        Regex("leav|exit|walks out|goes out|walks away|storms out").containsMatchIn(w) -> "walk_out"
-        Regex("jump").containsMatchIn(w) -> "jump"
+    /** What the character does. Moving and a pose can go together: "jump+point", "walk_in+wave". */
+    fun actionOf(w: String): String? {
+        val move = when {
+            Regex("enter|walks? in|comes? in|arriv|runs? in").containsMatchIn(w) -> "walk_in"
+            Regex("leav|exit|walks? out|goes out|walks? away|storms? out|runs? (out|away)").containsMatchIn(w) -> "walk_out"
+            Regex("\\bjump").containsMatchIn(w) -> "jump"
+            else -> null
+        }
+        val pose = poseOf(w)
+        return if (move != null && pose != null && pose != "talk") "$move+$pose" else move ?: pose
+    }
+
+    private fun poseOf(w: String): String? = when {
         Regex("wav|greet").containsMatchIn(w) -> "wave"
         Regex("point|accus").containsMatchIn(w) -> "point"
         Regex("cross|fold").containsMatchIn(w) -> "cross_arms"
@@ -106,8 +115,8 @@ Doctor (stands, angry, pointing): Get out, you rascal! You'll drive me crazy too
         Regex("phone|call").containsMatchIn(w) -> "phone_call"
         Regex("\\bcr(y|ies|ying)|weep|sob").containsMatchIn(w) -> "cry"
         Regex("laugh").containsMatchIn(w) -> "laugh"
-        Regex("think|wonder|chin|ponder").containsMatchIn(w) -> "think"
         Regex("scratch").containsMatchIn(w) -> "scratch_head"
+        Regex("think|wonder|\\bchin\\b|ponder").containsMatchIn(w) -> "think"
         Regex("pray|beg|plead").containsMatchIn(w) -> "pray"
         Regex("danc|celebrat").containsMatchIn(w) -> "dance"
         Regex("writ|note|draw").containsMatchIn(w) -> "write"
@@ -182,8 +191,8 @@ Doctor (stands, angry, pointing): Get out, you rascal! You'll drive me crazy too
                 var emotion = emotionOf(hints) ?: emotionFromEmoji(words) ?: "neutral"
                 var action = actionOf(hints) ?: if (emotion == "laugh") "laugh" else "talk"
                 if (action == "talk" && hints.contains("shock")) action = "shocked"
-                if (emotion == "neutral" && action == "cry") emotion = "sad"
-                val finalStance = stance ?: if (action == "jump" || action == "walk_in" || action == "walk_out" || action == "dance") "stand" else null
+                if (emotion == "neutral" && "cry" in action) emotion = "sad"
+                val finalStance = stance ?: if (listOf("jump", "walk_in", "walk_out", "dance").any { it in action }) "stand" else null
                 if (!isNarr && !cast.containsKey(nameRaw.lowercase())) {
                     cast[nameRaw.lowercase()] = CastMember(nameRaw, if (isFemale(nameRaw, "")) "female" else "male", "")
                 }

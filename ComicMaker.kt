@@ -25,7 +25,7 @@ class ComicMaker(
     private val prefs = Prefs(ctx)
     private val W = 720
     private val H = 1280
-    private val FPS = 24
+    private val FPS = 30
 
     suspend fun make(): File {
         if (script.lineCount == 0) throw IOException("The script has no lines. Write lines like:  Doctor: Hello! 😃")
@@ -69,7 +69,7 @@ class ComicMaker(
                         pcm.add(audio)
                         val end = pcm.size.toLong()
                         // a beat after big reactions, so the joke lands
-                        val pause = if (line.emotion in listOf("shocked", "angry", "dizzy") || line.action == "jump") gap * 2 else gap
+                        val pause = if (line.emotion in listOf("shocked", "angry", "dizzy") || "jump" in line.action) gap * 2 else gap
                         pcm.silence(pause)
                         segs.add(Segment(start, end, end + pause, name, 0, line.text, line.emotion, line.action, line.stance))
                         done++

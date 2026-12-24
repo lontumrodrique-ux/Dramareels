@@ -137,8 +137,10 @@ class ScriptActivity : AppCompatActivity() {
         val c = Canvas(b)
         val p = Paint().apply { shader = LinearGradient(0f, 0f, 0f, h.toFloat(), 0xFFF3E6CC.toInt(), 0xFFD9BE96.toInt(), Shader.TileMode.CLAMP) }
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        val pose = StickPose().apply { emotion = "happy"; action = "wave"; actionAmt = 1f; time = 0.4f }
-        StickCharacter(ToonLook.from(cm.name, cm.gender, cm.look)).draw(c, w * 0.42f, h * 0.95f, h * 0.62f / 600f, pose)
+        val ch = StickCharacter(ToonLook.from(cm.name, cm.gender, cm.look))
+        val rig = ch.newRig()
+        rig.update(StickGoal().apply { emotion = "happy"; action = "wave"; time = 0.4f; turn = 0.6f }, 0f)
+        ch.draw(c, w * 0.45f, h * 0.95f, h * 0.70f / 510f, rig)
         return b
     }
 

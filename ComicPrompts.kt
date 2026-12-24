@@ -13,7 +13,7 @@ Place: <one of: office, living_room, bedroom, classroom, street, market, restaur
 Directions in brackets use these words only:
 - position: sitting, lying, standing (lying = on a couch; sitting = in an armchair)
 - feeling: happy, sad, angry, shocked, scared, dizzy, love, smug, laughing
-- action: walks in, walks out, jumps, waves, pointing, arms crossed, hands on hips, shrug, facepalm, on the phone, crying, thinking, scratching head, praying, dancing, writing, clapping
+- action: walks in, walks out, jumps (at most ONCE in the whole script), waves, pointing, arms crossed, hands on hips, shrug, facepalm, on the phone, crying, thinking, scratching head, praying, dancing, writing, clapping
 Example line:  Doctor (sitting, shocked): Wait... what? 😳
 Use "Narrator: ..." only if really needed. At most 3 characters. A new "Place:" line starts a new scene (max 3 scenes).
 """
@@ -23,7 +23,8 @@ You write very funny short cartoon skits for TikTok and Facebook Reels (like pop
 Write ONE complete skit about: $idea
 Language of the dialogue: $language. Audience: Africa (Cameroon) and the world; keep it family friendly.
 Length: 8 to 14 lines, about 35 to 60 seconds. Start with a hook in the first line, build up the joke, and end with a strong punchline or a twist.
-Give every line a direction so the characters act it out (big reactions are funnier).
+Give every line a direction so the characters act it out. Mix calm lines and big reactions: most lines need only a feeling and one simple gesture,
+and the listener's short shocked or confused reply is often the funniest moment. Keep each line under 12 words. Never use the same action twice in a row.
 $FORMAT
 Reply ONLY with JSON: {"script": "<the whole script, lines separated by \n>"}
 """

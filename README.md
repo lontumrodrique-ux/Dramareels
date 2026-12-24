@@ -19,3 +19,9 @@ zoom/pan motion, crossfades, big captions, title card, cliffhanger end card, sof
 ## First use
 Settings -> "Get free key" -> create a Gemini API key -> paste -> Save.
 Then: New drama series -> Create series -> Make Episode 1.
+
+## New in 4.0
+- New arms and hands like the sample comedy cartoons: thin black arms, black mitten hands that point, open, close and hold things (white coat, suit and shirt characters have sleeves).
+- Smooth movement at 30 frames a second: characters ease from one pose to the next, hold it, turn their heads, and walk with real steps.
+- No more constant jumping. A character hops once, only on a line whose direction says "jumps".
+- Directions can be combined, for example: (happy, jumps, pointing) or (walks in, hands on hips).
