@@ -127,6 +127,46 @@ object AudioUtil {
         }
     }
 
+    /** Shortens silences inside a line so the joke keeps moving. [keep] = longest pause left, in seconds. */
+    fun tighten(pcm: ShortArray, keep: Float): ShortArray {
+        val win = RATE / 100
+        val n = pcm.size / win
+        if (n < 20) return pcm
+        val r = FloatArray(n) { i -> var s = 0.0; for (j in i * win until (i + 1) * win) { val v = pcm[j].toDouble(); s += v * v }; kotlin.math.sqrt(s / win).toFloat() }
+        val quiet = maxOf((r.maxOrNull() ?: 0f) * 0.03f, 30f)
+        val most = (keep * 100).toInt()
+        val out = PcmBuilder()
+        var i = 0; var from = 0
+        while (i < n) {
+            if (r[i] > quiet) { i++; continue }
+            var j = i
+            while (j < n && r[j] <= quiet) j++
+            if (j - i > most && i > 0 && j < n) { out.add(pcm.copyOfRange(from * win, (i + most / 2) * win)); from = j - (most - most / 2) }
+            i = j
+        }
+        if (from == 0) return pcm
+        out.add(pcm.copyOfRange(from * win, pcm.size))
+        return out.toArray()
+    }
+
+    /** Final loudness, as loud as the popular reels, with a limiter so nothing distorts. */
+    fun master(pcm: ShortArray, target: Float = 6900f) {
+        val win = RATE * 2 / 5
+        val blocks = (0 until pcm.size / win).map { b -> var s = 0.0; for (j in b * win until (b + 1) * win) { val v = pcm[j].toDouble(); s += v * v }; kotlin.math.sqrt(s / win) }
+        val top = blocks.maxOrNull() ?: return
+        val voiced = blocks.filter { it > top * 0.18 }
+        if (top < 50 || voiced.isEmpty()) return
+        val gain = (target / kotlin.math.sqrt(voiced.sumOf { it * it } / voiced.size)).coerceIn(0.4, 4.0)
+        val hop = 128
+        val limit = 30000.0
+        val need = DoubleArray(pcm.size / hop + 1) { b -> var m = 1.0; for (j in b * hop until minOf(pcm.size, (b + 1) * hop)) m = maxOf(m, abs(pcm[j].toInt()) * gain); minOf(1.0, limit / m) }
+        // look ahead a few milliseconds and let go slowly
+        val soft = DoubleArray(need.size)
+        var g = 1.0
+        for (b in need.indices) { var m = 1.0; for (k in b..minOf(need.size - 1, b + 3)) m = minOf(m, need[k]); g = if (m < g) m else g + (m - g) * 0.03; soft[b] = g }
+        for (i in pcm.indices) { val b = i / hop; val f = (i % hop) / hop.toDouble(); val a = soft[b]; val z = soft[minOf(soft.size - 1, b + 1)]; pcm[i] = (pcm[i] * gain * (a + (z - a) * f)).toInt().coerceIn(-32000, 32000).toShort() }
+    }
+
     /** A wooden knock (the judge's gavel) added to the sound at [at]. */
     fun knock(pcm: ShortArray, at: Int) {
         val n = RATE / 6

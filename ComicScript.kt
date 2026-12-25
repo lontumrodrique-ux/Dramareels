@@ -54,6 +54,7 @@ Doctor (stands, angry, pointing): Get out, you rascal! You'll drive me crazy too
     fun defaultLook(name: String, female: Boolean): String {
         val n = name.lowercase()
         return when {
+            n == "lontum" -> "man, 28, short black hair, orange t-shirt"
             n.contains("doctor") || n.contains("doc") || n.contains("professor") -> if (female) "woman, 45, bun, glasses, white lab coat" else "old man, 62, grey hair, round glasses, moustache, white lab coat"
             n.contains("nurse") -> "woman, 30, bun, white coat"
             n.contains("judge") || n.contains("magistrate") -> if (female) "woman, 55, glasses, red judge robe, court wig" else "old man, 65, glasses, red judge robe, court wig"
@@ -82,6 +83,8 @@ Doctor (stands, angry, pointing): Get out, you rascal! You'll drive me crazy too
     }
 
     fun emotionOf(w: String): String? = when {
+        Regex("\\b(dies|dead|dying breath|died|passes away|stops breathing|unconscious)\\b").containsMatchIn(w) -> "dead"
+        Regex("asleep|sleep(s|ing)\\b|snor|dozes|dozing").containsMatchIn(w) -> "asleep"
         Regex("dizz|crazy|confus|mad eyes|spiral|madness").containsMatchIn(w) -> "dizzy"
         Regex("laugh|giggl|lol|haha").containsMatchIn(w) -> "laugh"
         Regex("angr|furious|rage|mad\\b|annoyed|shout|yell|fum").containsMatchIn(w) -> "angry"
@@ -104,6 +107,13 @@ Doctor (stands, angry, pointing): Get out, you rascal! You'll drive me crazy too
             else -> null
         }
         val pose = poseOf(w)
+        val eyes = when {
+            Regex("(eyes? (closed|shut)|(closes?|closing|shuts?) (his|her|their)? ?eyes)").containsMatchIn(w) -> "eyes_closed"
+            Regex("\\bwink").containsMatchIn(w) -> "wink"
+            Regex("roll(s|ing)? (his |her |their )?eyes|eye roll").containsMatchIn(w) -> "roll_eyes"
+            else -> null
+        }
+        if (eyes != null) return listOfNotNull(move, pose, eyes).joinToString("+")
         return if (move != null && pose != null && pose != "talk") "$move+$pose" else move ?: pose
     }
 

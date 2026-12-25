@@ -39,7 +39,7 @@ class ScriptActivity : AppCompatActivity() {
         setContentView(root)
 
         col.addView(Ui.title(this, "Make a cartoon video"))
-        col.addView(Ui.text(this, "Write your script below, one line per speech. Words in brackets tell the cartoon what to do: (sitting), (lying), (jumps), (angry), (dizzy), (pointing), (laughing)... Lines starting with @ describe how a character looks.", 14f))
+        col.addView(Ui.text(this, "Write your script below, one line per speech. Words in brackets tell the cartoon what to do: (sitting), (lying), (jumps), (angry), (dizzy), (pointing), (laughing), (sleeping), (dies), (eyes closed), (winks), (rolls eyes)... Lines starting with @ describe how a character looks.", 14f))
 
         val aiRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         aiRow.addView(Ui.button(this, "✨ Write one for me") { askIdea() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = Ui.dp(this@ScriptActivity, 6) })
@@ -160,7 +160,7 @@ class ScriptActivity : AppCompatActivity() {
         val ch = StickCharacter(ToonLook.from(cm.name, cm.gender, cm.look))
         val rig = ch.newRig()
         rig.update(StickGoal().apply { emotion = "happy"; action = "wave"; time = 0.4f; turn = 0.6f }, 0f)
-        ch.draw(c, w * 0.45f, h * 0.95f, h * 0.70f / 510f, rig)
+        ch.draw(c, w * 0.45f, h * 0.95f, h * 0.70f / 535f, rig)
         return b
     }
 

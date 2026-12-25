@@ -43,6 +43,12 @@ class StickGoal {
     var walkEnd = 0f            // 0 walking .. 1 stopped
     var hop = -1f               // seconds since a jump started, -1 = none
     var active = true           // reaction effects (steam, tears) are showing
+    var closed = 0f             // 1 = eyes kept shut
+    var wink = false
+    var roll = false            // rolling the eyes
+    var shape = 'a'             // mouth: a open, e teeth, o round, m closed
+    var desk = false            // sitting at a desk: hands rest on it
+    var limp = false            // no longer breathing (dead, joking)
 }
 
 enum class Hand { RELAX, OPEN, POINT, FIST }
@@ -55,10 +61,10 @@ enum class Hand { RELAX, OPEN, POINT, FIST }
 class StickRig(private val old: Boolean) {
     companion object {
         const val HIP = -212f
-        const val TORSO = 136f
-        const val SHX = 38f
-        const val UP = 78f
-        const val FO = 74f
+        const val TORSO = 156f
+        const val SHX = 42f
+        const val UP = 84f
+        const val FO = 78f
         const val TH = 106f
         const val SH = 103f
         const val R = 84f
@@ -77,11 +83,12 @@ class StickRig(private val old: Boolean) {
     val armH = arrayOf(Glide(7.5f, 0.75f), Glide(7.5f, 0.75f))
     val footX = arrayOf(Glide(11f), Glide(11f)); val footY = arrayOf(Glide(11f), Glide(11f))
     val brow = Glide(14f); val browTilt = Glide(14f); val lid = Glide(14f); val smile = Glide(12f)
-    val open = Glide(34f); val eye = Glide(16f); val lookX = Glide(16f); val lookY = Glide(16f)
+    val open = Glide(38f); val shut = Glide(9f); val eye = Glide(16f); val lookX = Glide(16f); val lookY = Glide(16f)
     val hand = arrayOf(Hand.RELAX, Hand.RELAX)
     val prop = arrayOf("", "")
     var air = 0f; var crouch = 0f; var headBob = 0f; var breathe = 0f
     var blink = 0f; var emotion = "neutral"; var action = "idle"; var time = 0f; var active = true
+    var shape = 'a'; var wink = false
     var talking = false; var stance = "stand"; var kneeDir = 1f; var walking = false
     private var ready = false
 
@@ -108,7 +115,7 @@ class StickRig(private val old: Boolean) {
 
     /** Gestures while speaking: pick one, hold it for a beat, move to the next. */
     private fun talkGesture(g: StickGoal) {
-        val beat = 1.35f
+        val beat = 2.1f
         val n = (g.lineTime / beat).toInt()
         val list = when (g.emotion) {
             "angry" -> intArrayOf(4, 5, 4, 7)
@@ -136,12 +143,12 @@ class StickRig(private val old: Boolean) {
         val t = g.time
         val s = if (g.turn >= 0f) 1f else -1f
         val em = g.emotion
-        time = t; emotion = em; action = g.action; active = g.active; talking = g.talking; stance = g.stance; blink = g.blink
+        time = t; emotion = em; action = g.action; active = g.active; talking = g.talking; stance = g.stance; blink = g.blink; shape = g.shape; wink = g.wink
         walking = g.walkDist >= 0f
 
         // ---------------- body
         var hx = 0f; var hy = HIP; var ln = 0f
-        val fx = floatArrayOf(-17f, 17f); val fy = floatArrayOf(0f, 0f)
+        val fx = floatArrayOf(-25f, 25f); val fy = floatArrayOf(0f, 0f)
         kneeDir = s
         when (g.stance) {
             "sit" -> { val d = g.seatDir; kneeDir = d; hx = -14f * d; hy = -136f; ln = -4f * d
@@ -150,14 +157,15 @@ class StickRig(private val old: Boolean) {
                 fx[0] = 188f * d; fx[1] = 188f * d; fx[if (d > 0) 0 else 1] = 146f * d; fy[0] = -124f; fy[1] = -124f }
         }
         val up = g.stance != "lie"
-        if (up) ln += s * when (em) { "sad" -> 5f; "angry" -> 5f; "shocked", "scared" -> -6f; "smug" -> -3f; "laugh" -> -4f; else -> 0f }
+        if (up) ln += s * when (em) { "sad" -> 2.5f; "angry" -> 3f; "shocked", "scared" -> -3.5f; "smug" -> -1.5f; "laugh" -> -3f; else -> 0f }
         if (old && up) ln += 3f * s
-        if (g.talking && up) ln += s * 2.2f * sin(t * 1.5f + g.seed)
-        else if (up) ln += 0.9f * sin(t * 0.8f + g.seed)              // slow weight shift
+        if (g.talking && up) ln += s * 0.8f * sin(t * 1.3f + g.seed)
+        else if (up) ln += 0.35f * sin(t * 0.8f + g.seed)              // slow weight shift
 
         // ---------------- arms: resting pose first
         set(L, 13f, -5f); set(T, 13f, -5f); L.prop = ""; T.prop = ""
         if (g.stance == "sit") { reach(L, 46f, 2f, Hand.RELAX, -20f); reach(T, -20f, -4f, Hand.RELAX, 10f) }
+        if (g.stance == "sit" && g.desk) { set(L, 27f, -97f, Hand.RELAX, 4f); set(T, 27f, -101f, Hand.RELAX, 4f) }
         if (g.stance == "lie") { reach(L, 0f, -46f, Hand.RELAX, 12f); reach(T, 4f, -34f, Hand.RELAX, 12f) }
         var sh = 0f
         val act = g.action
@@ -175,7 +183,7 @@ class StickRig(private val old: Boolean) {
                 val q = g.lineTime / GAVEL
                 val up = if (q < 3f) (0.5f + 0.5f * kotlin.math.cos((q % 1f) * 2f * PI.toFloat())) else 0f
                 reach(L, 62f + 26f * up, -100f - 125f * up, Hand.FIST, 75f * up); L.prop = "gavel" }
-            "cross_arms" -> { set(L, 21f, -84f, Hand.RELAX, 6f); set(T, 21f, -97f, Hand.RELAX, 6f) }
+            "cross_arms" -> { set(L, 22f, -84f, Hand.RELAX, 6f); set(T, 22f, -96f, Hand.RELAX, 6f) }
             "hands_on_hips" -> { set(L, 50f, -50f, Hand.FIST); set(T, 50f, -50f, Hand.FIST) }
             "shrug" -> { set(L, 32f, 118f, Hand.OPEN, 16f); set(T, 32f, 118f, Hand.OPEN, 16f); sh = 11f }
             "facepalm" -> reach(L, 34f, HEAD - 14f, Hand.OPEN, 10f)
@@ -187,8 +195,9 @@ class StickRig(private val old: Boolean) {
             "scratch_head" -> set(L, 98f, 200f + 5f * sin(t * 8f), Hand.OPEN, 0f)
             "pray" -> { reach(L, 6f, -96f, Hand.RELAX, 60f); reach(T, 4f, -94f, Hand.RELAX, 60f) }
             "dance" -> { val k = sin(t * 4.2f); set(L, 72f + 26f * k, 150f + 24f * k, Hand.FIST); set(T, 72f - 26f * k, 150f - 24f * k, Hand.FIST) }
-            "write" -> { reach(T, 6f, -48f, Hand.FIST); T.prop = "notepad"
-                reach(L, -2f + 5f * sin(t * 5f), -62f + 2f * sin(t * 9f), Hand.FIST); L.prop = "pen" }
+            "write" -> { val up = if (g.desk && g.stance == "sit") -44f else 0f
+                reach(T, 6f, -48f + up, Hand.FIST); T.prop = "notepad"
+                reach(L, -2f + 5f * sin(t * 5f), -62f + up + 2f * sin(t * 9f), Hand.FIST); L.prop = "pen" }
             "clap" -> { val o = 14f + 14f * sin(t * 9f); reach(L, o, -84f, Hand.OPEN, 50f); reach(T, o, -84f, Hand.OPEN, 50f) }
         }
         if (act == "dance" && up) { hx += 12f * sin(t * 4.2f); ln += 5f * sin(t * 4.2f) }
@@ -222,22 +231,24 @@ class StickRig(private val old: Boolean) {
         }
 
         // ---------------- head and face
-        var tl = when (em) { "sad" -> 9f; "shocked", "scared" -> -5f; "love" -> -7f; "smug" -> -6f; "angry" -> 5f; "laugh" -> -7f; else -> 0f } * s
+        var tl = when (em) { "sad" -> 6f; "shocked", "scared" -> -3f; "love" -> -5f; "smug" -> -4f; "angry" -> 3f; "laugh" -> -5f; "asleep" -> 12f; "dead" -> 15f; else -> 0f } * s
         if (em == "dizzy") tl += 6f * sin(t * 1.6f)
         if (act == "think") tl -= 7f * s
-        if (g.talking) tl += 3.2f * sin(t * 2.1f + g.seed) else tl += 1.2f * sin(t * 0.7f + g.seed * 2)
+        if (g.limp) { } else if (g.talking) tl += 1.3f * sin(t * 1.9f + g.seed) else tl += 0.5f * sin(t * 0.7f + g.seed * 2)
         if (act == "facepalm" || act == "cry") tl += 7f * s
         // laughing: small soft shakes, listeners: a little nod now and then
         val lau = if (act == "laugh") 3f * abs(sin(t * 9f)) else 0f
         val np = (t + (g.seed % 7) * 0.6f) % 3.7f
         val nod = if (!g.talking && np < 0.5f && act == "idle") 5f * sin(np / 0.5f * PI.toFloat()) else 0f
         headBob = nod - lau
-        breathe = sin(t * 1.9f + g.seed)
+        breathe = if (g.limp) 0f else sin(t * (if (em == "asleep") 1.2f else 1.9f) + g.seed) * (if (em == "asleep") 2f else 1f)
+        if (g.limp || em == "asleep") headBob = 0f
         val bl = when (em) { "shocked", "scared" -> 11f; "sad" -> 4f; "happy", "love", "laugh" -> 6f; "angry" -> -4f; "worry" -> 6f; else -> 0f }
         val bt = when (em) { "angry" -> 1f; "sad", "scared", "worry" -> -0.8f; "smug" -> 0.25f; else -> 0f }
         val ld = when (em) { "smug" -> 0.42f; "sad" -> 0.22f; "angry" -> 0.25f; else -> 0f }
         val sm = when (em) { "happy", "love", "laugh" -> 1f; "smug" -> 0.6f; "sad" -> -0.9f; "angry" -> -0.7f; "scared", "worry" -> -0.4f; "shocked" -> -0.1f; "dizzy" -> 0.4f; else -> 0.15f }
-        var op = g.mouth
+        var op = if (g.shape == 'm' && g.talking) 0f else g.mouth
+        if (g.limp) op = 0f
         if (g.active && (em == "shocked" || em == "scared")) op = max(op, 0.42f)
         if (act == "laugh") op = max(op, 0.55f + 0.12f * sin(t * 9f))
 
@@ -253,7 +264,8 @@ class StickRig(private val old: Boolean) {
             if (walking) { footX[i].snap(fx[i]); footY[i].snap(fy[i]) } else { go(footX[i], fx[i], dt); go(footY[i], fy[i], dt) }
         }
         go(brow, bl + g.mouth * 4f, dt); go(browTilt, bt, dt); go(lid, ld, dt); go(smile, sm, dt); go(open, op, dt)
-        go(eye, if (em == "shocked" || em == "scared") 1.18f else 1f, dt)
-        go(lookX, g.lookX, dt); go(lookY, g.lookY, dt)
+        go(eye, if (em == "shocked" || em == "scared") 1.14f else 1f, dt)
+        go(shut, g.closed, dt)
+        go(lookX, if (g.roll) 0.25f * s else g.lookX, dt); go(lookY, if (g.roll) -0.95f else g.lookY, dt)
     }
 }

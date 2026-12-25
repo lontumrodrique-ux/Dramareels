@@ -90,6 +90,8 @@ object VoiceCast {
         val a = action
         val feel = when {
             "cry" in a -> "sobbing dramatically, voice breaking"
+            emotion == "dead" -> "very weak, struggling to speak, last breath, trailing off"
+            emotion == "asleep" -> "half asleep, slow sleepy mumbling"
             "laugh" in a || emotion == "laugh" -> "laughing while speaking, very amused"
             emotion == "angry" -> "furious, loud and shouting, fast"
             emotion == "shocked" -> "shocked, high-pitched disbelief"
@@ -110,7 +112,7 @@ object VoiceCast {
             stance == "lie" -> ", reclining"
             else -> ""
         }
-        return "$feel$more, comedy skit timing"
+        return "$feel$more, brisk comedy skit timing, no long pauses"
     }
 }
 

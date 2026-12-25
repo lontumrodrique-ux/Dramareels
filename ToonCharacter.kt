@@ -51,7 +51,8 @@ data class ToonLook(
     val swimsuit: Boolean = false,
     val robe: Boolean = false,       // judge's or lawyer's gown with white bands
     val wig: Boolean = false,        // white court wig
-    val judge: Boolean = false
+    val judge: Boolean = false,
+    val print: String = ""           // name written on the T-shirt
 ) {
     companion object {
         private val skins = intArrayOf(0xFF5A3420.toInt(), 0xFF6E4029.toInt(), 0xFF7F4B2F.toInt(), 0xFF8D5A38.toInt(), 0xFF9C6644.toInt())
@@ -140,7 +141,10 @@ data class ToonLook(
             // colour words that describe skin, hair or eyes are not clothes
             val clothes = t.replace(Regex("\\b[\\w-]+\\s+(?:[\\w-]+\\s+)?(?:skin|skinned|complexion|hair|eyes|beard)\\b"), " ")
             val found = colorWords.entries.filter { Regex("\\b${it.key}\\b").containsMatchIn(clothes) }
-                .sortedBy { clothes.indexOf(it.key) }.map { it.value }
+                .sortedBy { clothes.indexOf(it.key) }
+                // "yellow headwrap, red dress": the headwrap colour is the second colour, not the dress
+                .let { l -> val hw = l.firstOrNull { Regex("\\b${it.key}\\s+(head ?wrap|head ?scarf|scarf|head ?tie|gele)").containsMatchIn(clothes) }
+                    if (hw != null && l.size > 1) (l - hw).take(1) + hw else l }.map { it.value }
             val judge = has(name.lowercase(), "judge", "magistrate", "justice") || has(raw, "judge", "magistrate")
             val counsel = has(name.lowercase() + " " + raw, "barrister") || (has(name.lowercase(), "lawyer", "attorney", "prosecutor", "advocate") && !has(t, "suit", "shirt", "dress"))
             val robe = judge || counsel || has(t, "court gown", "court robe", "lawyer gown", "lawyer's gown", "legal gown", "robe")

@@ -14,6 +14,18 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 
+/** Your channel: the name on the shirt and the laughing card at the end. */
+data class Brand(val shirt: String, val channel: String, val card: Boolean) {
+    /** Puts the name on one person's T-shirt: the character with that name, or the first man in ordinary clothes. */
+    fun dress(looks: Map<String, ToonLook>): Map<String, ToonLook> {
+        if (shirt.isBlank()) return looks
+        fun plain(l: ToonLook) = !l.coat && !l.robe && !l.bare && !l.swimsuit && l.outfit in listOf(Outfit.SHIRT, Outfit.TSHIRT)
+        val who = looks.keys.firstOrNull { shirt.lowercase().startsWith(it) && plain(looks.getValue(it)) }
+            ?: looks.keys.firstOrNull { val l = looks.getValue(it); !Regex("thief|robber|criminal|killer|drunk").containsMatchIn(it) && l.male && l.age != Age.OLD && plain(l) } ?: return looks
+        return looks.mapValues { (k, l) -> if (k == who) l.copy(outfit = Outfit.TSHIRT, print = shirt) else l }
+    }
+}
+
 /**
  * Animates a single comedy video: places the cast (standing, sitting or lying),
  * moves lips with the voice, plays each line's emotion and action, and draws the
@@ -28,7 +40,10 @@ class StickDirector(
     private val env: FloatArray,
     private val seed: Int,
     private val title: String,
-    private val laughStart: Long                       // -1 when there is no laughing ending
+    private val laughStart: Long,                      // -1 when there is no laughing ending
+    private val brand: Brand? = null,
+    private val titleMode: Int = 1,                    // 0 first seconds, 1 whole video, 2 never
+    private val captions: Boolean = true
 ) {
     private val rate = AudioUtil.RATE.toFloat()
     private val chars = cast.mapValues { StickCharacter(it.value) }
@@ -39,11 +54,13 @@ class StickDirector(
     private val goal = StickGoal()
 
     /** [seat] is the chair or couch that stays in the room for this person ("" = none). */
-    private class Actor(val key: String, val ch: StickCharacter, val baseX: Float, val id: Int, val firstStance: String, val seat: String, val seatDir: Float, val rig: StickRig, val shift: Glide = Glide(6f), val raise: Float = 0f, val size: Float = 1f) { val judge get() = raise > 0f }
+    private class Actor(val key: String, val ch: StickCharacter, val baseX: Float, val id: Int, val firstStance: String, val seat: String, val seatDir: Float, val rig: StickRig, val shift: Glide = Glide(6f), val raise: Float = 0f, val size: Float = 1f, val desk: Boolean = false) { val judge get() = raise > 0f }
+    /** A slow push towards one person's face; the camera is still at all other times. */
+    private class Shot(val from: Long, val to: Long, val who: Int, val zoom: Float)
     private class Staging(val actors: List<Actor>, val segs: List<Segment>, val place: String, val night: Boolean, val scale: Float) {
         var last = -1L                       // moment last animated, so movement continues smoothly from it
-        val camX = Glide(3.2f); val camY = Glide(3.2f); val camZ = Glide(3.2f)
-        var shotAt = -100f; var shot = -1    // who the camera is close to, and since when
+        var camX = 0f; var camY = 0f; var camZ = 1f
+        var shots: List<Shot> = emptyList()
     }
 
     private val floorY = h * 0.845f
@@ -76,18 +93,27 @@ class StickDirector(
         val firsts = shown.map { k -> segs.firstOrNull { keyOf(it.speaker) == k && it.stance != null }?.stance ?: "stand" }
         val court = places.getOrNull(si)?.first == "court"
         val judge = if (court) shown.indexOfFirst { chars.getValue(it).look.judge } else -1
+        val sits = shown.indices.filter { i -> segs.any { keyOf(it.speaker) == shown[i] && it.stance == "sit" } }
+        val place = places.getOrNull(si)?.first ?: "living_room"
         val lying = shown.indices.filter { firsts[it] == "lie" }.take(1)
+        val deskOwner = if (place !in listOf("office", "hospital", "police_station", "classroom") || lying.isNotEmpty() || sits.isEmpty()) -1
+            else sits.firstOrNull { i -> val l = chars.getValue(shown[i]).look; l.coat || Regex("doctor|officer|police|boss|teacher|principal|manager|director|nurse|banker|judge").containsMatchIn(shown[i]) } ?: sits.firstOrNull { chars.getValue(shown[it]).look.outfit in listOf(Outfit.SUIT, Outfit.UNIFORM) } ?: if (sits.size == 1) sits[0] else -1
         val xs = FloatArray(shown.size)
         if (court) {
             // the judge sits high in the middle, everyone else stands on the two sides
             val spots = floatArrayOf(0.16f, 0.85f, 0.5f)
             shown.indices.filter { it != judge }.forEachIndexed { j, i -> xs[i] = spots[j] }
             if (judge >= 0) xs[judge] = 0.5f
+        } else if (deskOwner >= 0) {
+            // behind the desk on the right, visitors on the left
+            xs[deskOwner] = 0.765f
+            val others = shown.indices.filter { it != deskOwner }
+            others.forEachIndexed { j, i -> xs[i] = if (others.size == 1) 0.235f else if (j == 0) 0.14f else 0.42f }
         } else if (lying.isNotEmpty()) {
             // the couch needs room: put it on the right and everyone else on the left
-            xs[lying[0]] = 0.59f
+            xs[lying[0]] = 0.525f
             val others = shown.indices.filter { it != lying[0] }
-            val spots = if (others.size == 1) listOf(0.20f) else listOf(0.15f, 0.88f)
+            val spots = if (others.size == 1) listOf(0.17f) else listOf(0.13f, 0.89f)
             others.forEachIndexed { j, i -> xs[i] = spots[j] }
         } else {
             val spots = when (shown.size) { 1 -> listOf(0.5f); 2 -> listOf(0.25f, 0.75f); else -> listOf(0.18f, 0.5f, 0.82f) }
@@ -96,20 +122,40 @@ class StickDirector(
         val mid = if (xs.isEmpty()) 0.5f else xs.average().toFloat()
         val actors = shown.mapIndexed { i, k ->
             val st = segs.filter { keyOf(it.speaker) == k }.mapNotNull { it.stance }
-            val seat = if (court) "" else if ("lie" in st) "lie" else if ("sit" in st) "sit" else ""
-            val dir = if (seat == "lie") (if (xs[i] > 0.5f) -1f else 1f) else if (xs[i] <= mid) 1f else -1f
+            val seat = if (court) "" else if ("lie" in st) (if (place == "bedroom" || place == "hospital") "bed" else "lie") else if (i == deskOwner) "desk" else if ("sit" in st) "sit" else ""
+            val dir = if (seat == "lie" || seat == "bed" || seat == "desk") (if (xs[i] > 0.5f) -1f else 1f) else if (xs[i] <= mid) 1f else -1f
             val ch = chars.getValue(k)
-            Actor(k, ch, xs[i] * w, abs(k.hashCode()) % 997, if (court) "stand" else firsts[i], seat, dir, ch.newRig(), raise = if (i == judge) h * 0.186f else 0f, size = if (i == judge) 0.88f else 1f)
+            Actor(k, ch, xs[i] * w, abs(k.hashCode()) % 997, if (court) "stand" else firsts[i], seat, dir, ch.newRig(), raise = if (i == judge) h * 0.186f else 0f, size = if (i == judge) 0.88f else 1f, desk = i == deskOwner)
         }
         val pl = places.getOrNull(si) ?: Pair("living_room", false)
         val sc = h / 1280f * (if (shown.size >= 3 || court) 1.08f else 1.25f)
-        return Staging(actors, segs, pl.first, pl.second, sc)
+        val out = Staging(actors, segs, pl.first, pl.second, sc)
+        out.shots = shots(out, si)
+        return out
+    }
+
+    /** Picks the moments worth a close-up: a big reaction now and then, and always the punchline. */
+    private fun shots(st: Staging, si: Int): List<Shot> {
+        val out = ArrayList<Shot>()
+        val big = listOf("shocked", "angry", "scared", "dizzy", "dead")
+        val span = tl.scenes[si]
+        fun who(s: Segment) = st.actors.indexOfFirst { it.key == keyOf(s.speaker) }
+        fun ok(s: Segment) = who(s) >= 0 && "walk" !in s.action && "jump" !in s.action
+        val last = if (si == tl.scenes.size - 1) (st.segs.takeLast(2).lastOrNull { it.emotion in big && ok(it) } ?: st.segs.lastOrNull()?.takeIf { ok(it) }) else null
+        var free = span.start + (5f * rate).toLong()
+        for (s in st.segs) {
+            if (s === last) out.add(Shot(s.start, if (s === st.segs.last()) (if (laughStart > 0) laughStart else span.end) else s.holdEnd, who(s), 1.55f))
+            else if (s.emotion in big && ok(s) && s.start > free && (last == null || last.start - s.holdEnd > 2.5f * rate) && (s.end - s.start) > 0.9f * rate) {
+                out.add(Shot(s.start, s.holdEnd, who(s), 1.3f)); free = s.holdEnd + (7f * rate).toLong()
+            }
+        }
+        return out
     }
 
     private fun background(si: Int): Bitmap {
         bgCache[si]?.let { return it }
         val st = stagings[si]
-        val b = ToonSets.render(st.place, st.night, w, h, seed + si)
+        val b = ToonSets.render(st.place, st.night, w * 3 / 2, h * 3 / 2, seed + si)      // larger, so close-ups stay sharp
         bgCache[si] = b
         while (bgCache.size > 2) bgCache.remove(bgCache.keys.first())?.recycle()
         return b
@@ -131,7 +177,31 @@ class StickDirector(
         return ((ln(v + 1f) - ln(250f)) / (ln(7000f) - ln(250f))).coerceIn(0f, 1f)
     }
 
-    private fun seatColor(place: String, seat: String) = if (seat == "lie") 0xFFE6CDB0.toInt() else when (place) {
+    // ---------------- mouth shapes that follow the words
+    private val spoken = HashMap<Segment, Pair<IntArray, String>>()
+
+    private fun shapeOf(ch: Char) = when (ch) {
+        'a', 'à', 'â', 'h', 'r', 'l', 'k', 'g' -> 'a'
+        'o', 'u', 'w', 'q', 'ô', 'ù', 'û' -> 'o'
+        'm', 'b', 'p' -> 'm'
+        else -> 'e'
+    }
+
+    /** Letters are spread over the parts of the recording where there really is a voice. */
+    private fun shapeAt(s: Segment, sample: Long): Char {
+        val (cum, letters) = spoken.getOrPut(s) {
+            val a = (s.start * 100 / rate).toInt(); val b = (s.end * 100 / rate).toInt()
+            var k = 0
+            val c = IntArray(max(1, b - a)) { i -> if (a + i < env.size && env[a + i] > 450f) k++; k }
+            Pair(c, ScriptParser.spoken(s.text).lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "a" })
+        }
+        // hold each shape for a moment, like hand-drawn lip sync
+        val i = ((sample - s.start) * 100 / rate / 8).toInt() * 8 + 4
+        val done = cum[i.coerceIn(0, cum.size - 1)].toFloat() / max(1, cum.last())
+        return shapeOf(letters[(done * letters.length).toInt().coerceIn(0, letters.length - 1)])
+    }
+
+    private fun seatColor(place: String, seat: String) = if (seat == "bed") 0xFF7FA9D6.toInt() else if (seat == "lie") 0xFFE6CDB0.toInt() else when (place) {
         "beach" -> 0xFFE8D9BC.toInt()
         "office", "hospital" -> 0xFF6E9A5A.toInt()
         "living_room" -> 0xFF3D6E8C.toInt()
@@ -141,6 +211,7 @@ class StickDirector(
 
     /** Draws the whole frame for this moment. */
     fun draw(sample: Long): Bitmap {
+        if (brand?.card == true && laughStart in 0..sample) { drawCard(sample); return frame }
         val si = tl.sceneAt(sample).coerceIn(0, stagings.size - 1)
         val span = tl.scenes[si]
         val fade = (0.3f * rate).toLong()
@@ -155,8 +226,8 @@ class StickDirector(
                 c.drawColor(Color.argb((510 * (1f - a)).toInt().coerceIn(0, 255), 0, 0, 0))
             }
         } else renderScene(si, sample)
-        drawTitle()
-        drawCaption(sample)
+        drawTitle(sample)
+        if (captions) drawCaption(sample)
         return frame
     }
 
@@ -177,16 +248,16 @@ class StickDirector(
             animate(st, span, nx, (nx - st.last) / rate)
             st.last = nx
         }
-        val z = st.camZ.x
+        val z = st.camZ
         val anchorY = h * 0.5f
         val halfW = w / (2f * z)
-        val fx = st.camX.x.coerceIn(halfW, max(halfW, w - halfW))
-        val fy = st.camY.x.coerceIn(anchorY / z, h - (h - anchorY) / z)
+        val fx = st.camX.coerceIn(halfW, max(halfW, w - halfW))
+        val fy = st.camY.coerceIn(anchorY / z, h - (h - anchorY) / z)
         c.save()
         c.translate(w / 2f, anchorY)
         c.scale(z, z)
         c.translate(-fx, -fy)
-        c.drawBitmap(background(si), 0f, 0f, bgPaint)
+        c.save(); c.scale(2f / 3f, 2f / 3f); c.drawBitmap(background(si), 0f, 0f, bgPaint); c.restore()
         val sc = st.scale
         val court = st.place == "court"
         if (court) {
@@ -208,13 +279,15 @@ class StickDirector(
         }
         fun kind(a: Actor) = if (a.seat == "sit" && st.place == "beach") "lounge" else a.seat
         for (a in st.actors) if (a.seat.isNotEmpty()) a.ch.furniture(c, a.baseX, floorY, sc, kind(a), a.seatDir, seatColor(st.place, a.seat), false)
-        val order = st.actors.indices.sortedBy { if (st.actors[it].rig.stance == "lie") 0 else 1 }
+        val order = st.actors.indices.sortedBy { if (st.actors[it].rig.stance == "lie" || st.actors[it].desk) 0 else 1 }
         for (i in order) {
             if (!shownNow[i]) continue
             val a = st.actors[i]
             if (a.judge) continue
-            a.ch.draw(c, xsNow[i], floorY + (if (a.seat.isNotEmpty() && a.rig.stance == "stand") 16f * sc else 0f), sc, a.rig)
-            if (a.seat == "sit" && a.rig.stance == "sit") a.ch.furniture(c, a.baseX, floorY, sc, kind(a), a.seatDir, seatColor(st.place, a.seat), true)
+            // a desk stands in front of its owner, but behind the visitors
+            a.ch.draw(c, xsNow[i], floorY + (if (a.seat.isNotEmpty() && a.seat != "desk" && a.rig.stance == "stand") 16f * sc else 0f), sc, a.rig)
+            if (a.desk) a.ch.furniture(c, a.baseX, floorY, sc, "desk", a.seatDir, 0, true)
+            if (a.seat == "sit" && a.rig.stance == "sit" || a.seat == "bed" && a.rig.stance == "lie") a.ch.furniture(c, a.baseX, floorY, sc, kind(a), a.seatDir, seatColor(st.place, a.seat), true)
         }
         c.restore()
     }
@@ -223,6 +296,7 @@ class StickDirector(
     private var crowdAt = -1L
     private val xsNow = FloatArray(3)
     private val shownNow = BooleanArray(3)
+    private val face = setOf("eyes_closed", "wink", "roll_eyes")
     private val walkPx = 285f        // walking speed in body units per second
 
     /** Works out what everyone wants to do at this moment and glides them towards it. */
@@ -260,25 +334,24 @@ class StickDirector(
                 }
             }
             // someone who gets up from the couch stands a little to the outside, so people do not overlap
-            val sh = if (a.seat == "lie" && currentStance(st, i, sample) == "stand") -a.seatDir * 0.11f * w else 0f
+            val sh = if ((a.seat == "lie" || a.seat == "bed") && currentStance(st, i, sample) == "stand") -a.seatDir * 0.11f * w else 0f
             if (dt == 0f) a.shift.snap(sh) else a.shift.step(sh, dt)
             xsNow[i] = x + (if (dist[i] < 0f) a.shift.x else 0f); shownNow[i] = vis
         }
 
-        // ---------------- camera: a calm wide shot, gliding closer for big reactions, never more often than every 3 s
-        val idx = st.actors.indexOfFirst { it.key == speakerKey }
-        val big = seg != null && (seg.emotion in listOf("angry", "shocked", "scared", "dizzy", "sad") || seg.action in listOf("facepalm", "cry"))
-        val want = if (laughing || idx < 0 || !shownNow[idx] || dist[idx] >= 0f || !big || n < 2) -1 else idx
-        if (want != st.shot && t - st.shotAt > (if (want == -1 || (st.shot >= 0 && idx >= 0 && idx != st.shot)) 1.4f else 3f)) { st.shot = want; st.shotAt = t }
-        val who = st.shot
-        val tz: Float; val tx: Float; val ty: Float
-        if (who in 0 until n && shownNow[who] && !laughing) {
-            val a = st.actors[who]
-            val low = when (a.rig.stance) { "sit" -> 76f; "lie" -> 90f; else -> 0f }
-            tz = if (n > 2) 1.07f else 1.15f; tx = xsNow[who] * 0.6f + w * 0.2f; ty = floorY - a.raise + (a.ch.headCenterY + low) * st.scale * a.size + h * 0.17f
-        } else { tz = 1.0f; tx = w / 2f; ty = h * 0.5f }
-        if (dt == 0f) { st.camZ.snap(tz); st.camX.snap(tx); st.camY.snap(ty) }
-        else { st.camZ.step(tz, dt); st.camX.step(tx, dt); st.camY.step(ty, dt) }
+        // ---------------- camera: still, except for a slow push in on the big reactions
+        val shot = st.shots.firstOrNull { sample >= it.from && sample < it.to }
+        if (shot != null && shownNow[shot.who]) {
+            val a = st.actors[shot.who]
+            val q = ease((sample - shot.from) / rate / 1.7f)
+            val lie = a.rig.stance == "lie"
+            val low = when { lie -> 90f; a.rig.stance == "sit" -> 76f; else -> 0f }
+            val hx = xsNow[shot.who] - (if (lie) a.seatDir * 170f * st.scale else 0f)
+            val hy = floorY - a.raise + (a.ch.headCenterY + low) * st.scale * a.size
+            st.camZ = 1f + (shot.zoom - 1f) * q
+            st.camX = w / 2f + ((hx * 0.85f + w * 0.075f) - w / 2f) * q
+            st.camY = h * 0.5f + (hy + h * 0.10f - h * 0.5f) * q
+        } else { st.camZ = 1f; st.camX = w / 2f; st.camY = h * 0.5f }
 
         // ---------------- people
         for ((i, a) in st.actors.withIndex()) {
@@ -290,26 +363,36 @@ class StickDirector(
             g.lineTime = if (mine != null) (sample - mine.start) / rate else 0f
             g.talking = speakerKey == a.key
             g.mouth = if (g.talking) mouthAt(sample) else 0f
+            g.shape = if (g.talking && mine != null) shapeAt(mine, sample) else 'a'
+            g.desk = a.desk
             g.stance = if (dist[i] >= 0f) "stand" else currentStance(st, i, sample)
             g.seatDir = a.seatDir
 
             // feelings last through the line, then calm down
             val feel = mine?.emotion ?: "neutral"
             g.emotion = when {
+                feel == "asleep" -> "asleep"
+                feel == "dead" -> if (since > -0.12f) "dead" else "sad"
                 laughing -> "laugh"
                 since < 1.3f -> feel
                 feel == "laugh" -> "happy"
                 feel == "shocked" || feel == "scared" -> "worry"
                 else -> feel
             }
+            val out = g.emotion == "dead" || g.emotion == "asleep"
             g.active = laughing || since < 1.3f
+            g.limp = g.emotion == "dead"
             if (!laughing && !g.talking && since > 1.3f && seg?.emotion == "angry" && speakerKey != null && g.emotion == "neutral") g.emotion = "worry"
 
             // actions: strike the pose, hold it through the line, relax afterwards
             val parts = mine?.action?.split("+") ?: emptyList()
-            val act = parts.firstOrNull { it != "jump" && it != "talk" && !it.startsWith("walk") }
+            val act = parts.firstOrNull { it !in face && it != "jump" && it != "talk" && !it.startsWith("walk") }
+            g.closed = if (out || "eyes_closed" in parts && !laughing) 1f else 0f
+            g.wink = "wink" in parts && g.lineTime > 0.5f && since < 0.5f
+            g.roll = "roll_eyes" in parts && since < 0.8f
             val hold = act == "write" || act == "cross_arms" || act == "hands_on_hips" || act == "phone_call"
             g.action = when {
+                out && !(g.talking && !g.limp) -> "idle"
                 laughing -> "laugh"
                 mine != null && act != null && (since < 0.55f || (hold && since < 3.5f)) && !(act == "point" && g.lineTime > 2.6f) -> act
                 g.talking -> if (g.emotion == "laugh") "laugh" else "talk"
@@ -333,7 +416,7 @@ class StickDirector(
             val side = if (abs(target - xsNow[i]) < 2f) (if (seed % 2 == 0) 1f else -1f) else if (target > xsNow[i]) 1f else -1f
             g.turn = when {
                 dist[i] >= 0f && end[i] < 0.6f -> 0.95f * dir[i]
-                laughing -> 0.35f * side
+                laughing && !out -> 0.35f * side
                 n == 1 -> 0.4f * side
                 a.judge -> if (g.action == "gavel") 0.45f else 0.6f * side
                 g.stance == "lie" -> 0.55f * a.seatDir
@@ -346,6 +429,7 @@ class StickDirector(
             val period = 2.9f + (a.id % 17) * 0.1f
             val bl = ((t + a.id * 0.07f) % period) / 0.2f
             g.blink = if (bl < 1f) 1f - abs(bl * 2f - 1f) * abs(bl * 2f - 1f) else 0f
+            if (out) g.blink = 0f
             a.rig.update(g, dt)
         }
     }
@@ -357,14 +441,46 @@ class StickDirector(
     }
 
     // ------------------------------------------------------------ text
-    private fun drawTitle() {
-        if (title.isBlank()) return
+    /** The last seconds: your own character laughing, with the name of your channel. */
+    private val host by lazy { StickCharacter(ToonLook.from("Lontum", "male", "short black hair, orange t-shirt").copy(outfit = Outfit.TSHIRT, print = brand?.shirt ?: "")) }
+    private val hostRig by lazy { host.newRig() }
+    private var cardAt = -1L
+
+    private fun drawCard(sample: Long) {
+        if (cardAt < 0 || sample < cardAt) cardAt = sample
+        val t = (sample - laughStart) / rate
+        val g = StickGoal()
+        g.time = t; g.emotion = "laugh"; g.action = "laugh"; g.turn = 0.4f; g.mouth = mouthAt(sample); g.lookX = 0.3f
+        hostRig.update(g, (sample - cardAt) / rate)
+        cardAt = sample
+        c.drawColor(0xFF17606B.toInt())
+        banner.shader = null
+        // slow sunburst
+        banner.color = 0xFF1D7480.toInt()
+        val cx = w * 0.5f; val cy = h * 0.44f
+        for (i in 0 until 12) { val a = i * 0.5236f + t * 0.12f; val q = Path(); q.moveTo(cx, cy); q.lineTo(cx + kotlin.math.cos(a) * h, cy + kotlin.math.sin(a) * h); q.lineTo(cx + kotlin.math.cos(a + 0.26f) * h, cy + kotlin.math.sin(a + 0.26f) * h); q.close(); c.drawPath(q, banner) }
+        val pop = 0.94f + 0.06f * ease(t / 0.18f)
+        host.draw(c, cx - w * 0.02f, h * 1.36f, h / 1280f * 2.5f * pop, hostRig)
+        val name = brand?.channel ?: return
+        if (name.isBlank()) return
+        var size = 54f; capFill.textSize = size
+        while (capFill.measureText("Follow $name") > w * 0.88f && size > 26f) { size -= 2f; capFill.textSize = size }
+        capStroke.textSize = size; capStroke.strokeWidth = size * 0.22f
+        c.drawText("Follow $name", w / 2f, h * 0.115f, capStroke); c.drawText("Follow $name", w / 2f, h * 0.115f, capFill)
+        capFill.textSize = size * 0.62f; capStroke.textSize = size * 0.62f; capStroke.strokeWidth = size * 0.15f
+        c.drawText("for more laughs 😂", w / 2f, h * 0.115f + size * 0.95f, capStroke); c.drawText("for more laughs 😂", w / 2f, h * 0.115f + size * 0.95f, capFill)
+    }
+
+    private fun drawTitle(sample: Long) {
+        if (title.isBlank() || titleMode == 2) return
+        val away = if (titleMode == 0) ease((sample / rate - 3.6f) / 0.5f) else 0f        // slides up and out
+        if (away >= 1f) return
         var size = 40f
         bannerText.textSize = size
         var tw = bannerText.measureText(title)
         while (tw > w * 0.84f && size > 24f) { size -= 2f; bannerText.textSize = size; tw = bannerText.measureText(title) }
         val bw = tw + 44f
-        val top = h * 0.035f
+        val top = h * 0.035f - away * h * 0.13f
         val r = RectF(w / 2f - bw / 2f, top, w / 2f + bw / 2f, top + size + 30f)
         banner.shader = null
         banner.color = Color.argb(90, 0, 0, 0)

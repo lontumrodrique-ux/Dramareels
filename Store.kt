@@ -52,6 +52,21 @@ class Prefs(ctx: Context) {
     var music: Boolean
         get() = p.getBoolean("music", true)
         set(v) = p.edit().putBoolean("music", v).apply()
+    var shirtName: String                                   // written on the main character's T-shirt
+        get() = p.getString("shirtName", null) ?: "Lontum"
+        set(v) = p.edit().putString("shirtName", v.trim().take(18)).apply()
+    var channel: String
+        get() = p.getString("channel", null) ?: "Lontum Toons"
+        set(v) = p.edit().putString("channel", v.trim().take(30)).apply()
+    var brandCard: Boolean
+        get() = p.getBoolean("brandCard", true)
+        set(v) = p.edit().putBoolean("brandCard", v).apply()
+    var titleMode: Int
+        get() = p.getInt("titleMode", 0)
+        set(v) = p.edit().putInt("titleMode", v).apply()
+    var captions: Boolean
+        get() = p.getBoolean("captions", true)
+        set(v) = p.edit().putBoolean("captions", v).apply()
     var naturalVoices: Boolean
         get() = p.getBoolean("naturalVoices", true)
         set(v) = p.edit().putBoolean("naturalVoices", v).apply()

@@ -37,3 +37,11 @@ Then: New drama series -> Create series -> Make Episode 1.
 - `Place: court` = courtroom with the judge at a high bench and people watching who react to the jokes. `Place: outside the court` = in front of the courthouse.
 - `Judge` wears a red robe and long white court wig; `Lawyer` wears a black gown, white bands and a short court wig. On an @ line write: `black court gown, court wig`.
 - New action: `(bangs gavel)`, with a knocking sound.
+
+## New in 5.0: Lontum Toons
+- Fuller cartoon people: T-shirts with sleeves, trousers, shoes and white cartoon hands with fingers. Lips make real shapes (open, round, teeth, closed) that follow the words.
+- Sharp rooms with corners, ceilings and furniture. New places: `kitchen` and `police station`. Doctors, officers and teachers who sit get a desk; `(lying)` in a bedroom or hospital gives a real bed.
+- The camera stays still and moves in slowly for big reactions and the punchline.
+- New directions: `(sleeping)`, `(dies)` (the eyes stay closed), `(eyes closed)`, `(winks)`, `(rolls eyes)`.
+- Your channel: name on the main character's T-shirt and a laughing card at the end. Change both in Settings.
+- Faster pace, no long silences, louder and more even sound.

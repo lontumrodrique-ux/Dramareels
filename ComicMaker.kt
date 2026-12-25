@@ -45,8 +45,8 @@ class ComicMaker(
         val pcm = PcmBuilder()
         val segments = ArrayList<Segment>()
         val spans = ArrayList<SceneSpan>()
-        val gap = (0.25 * rate).toInt()
-        pcm.silence((0.35 * rate).toInt())
+        val gap = (0.15 * rate).toInt()
+        pcm.silence((0.12 * rate).toInt())          // the first words come almost at once
         val total = script.lineCount
         var done = 0
         var laughStart = -1L
@@ -68,6 +68,7 @@ class ComicMaker(
                             if (voice.synth(say, spec, wav)) audio = AudioUtil.level(AudioUtil.trim(AudioUtil.readWav(wav)))
                             wav.delete()
                         }
+                        audio = AudioUtil.tighten(audio, if (line.text.contains("...") || line.text.contains("…")) 0.45f else 0.2f)
                         if (audio.isEmpty()) audio = ShortArray((maxOf(3, say.split(" ").size) * 0.3 * rate).toInt())
                         val start = pcm.size.toLong()
                         pcm.add(audio)
@@ -83,13 +84,14 @@ class ComicMaker(
                     spans.add(SceneSpan(sceneStart, pcm.size.toLong()))
                 }
                 if (laughEnding) {
+                    pcm.silence((0.45 * rate).toInt())        // hold the last face for a moment
                     laughStart = pcm.size.toLong()
                     val first = script.cast.firstOrNull()?.name?.lowercase()
                     val spec = cast[first ?: "narrator"] ?: cast.getValue("narrator")
                     val wav = File(work, "laugh.wav")
                     var audio = if (laughs.isNotEmpty()) together(laughs) else if (ttsOk && voice.synth("Ha ha ha ha ha ha!", spec.copy(pitch = spec.pitch * 1.1f, rate = 1.25f), wav)) AudioUtil.level(AudioUtil.trim(AudioUtil.readWav(wav))) else ShortArray(0)
                     wav.delete()
-                    val minLen = (2.2 * rate).toInt()
+                    val minLen = (2.4 * rate).toInt()
                     if (audio.size < minLen) audio = audio + ShortArray(minLen - audio.size)
                     pcm.add(audio)
                     spans.last().end = pcm.size.toLong()
@@ -109,16 +111,18 @@ class ComicMaker(
         }
         for (s in segments) if ("gavel" in s.action)
             for (k in 0..2) AudioUtil.knock(audio, (s.start + (k + 0.62f) * StickRig.GAVEL * rate).toInt())
+        AudioUtil.master(audio)
         // the laugh is part of the voice track, so it also moves the mouths
         val tl = Timeline(segments, spans, audio.size.toLong(), audio.size.toLong())
 
-        val looks = script.cast.associate { it.name.lowercase() to ToonLook.from(it.name, it.gender, it.look) }
+        val brand = Brand(prefs.shirtName.trim(), prefs.channel.trim(), prefs.brandCard)
+        val looks = brand.dress(script.cast.associate { it.name.lowercase() to ToonLook.from(it.name, it.gender, it.look) })
         val dir = videosDir(ctx)
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val out = File(dir, "${safe(ScriptParser.spoken(script.title)).ifBlank { "Cartoon" }}_$stamp.mp4")
         withContext(Dispatchers.Default) {
             val director = StickDirector(W, H, looks, script.scenes.map { it.place to it.night }, tl, env,
-                (script.title.hashCode() and 0x7fff), script.title, laughStart)
+                (script.title.hashCode() and 0x7fff), script.title, laughStart, brand, prefs.titleMode, prefs.captions)
             try {
                 val frames = (audio.size.toLong() * FPS / rate).toInt() + 1
                 VideoEncoder(W, H, FPS).encode(frames, audio, out, { i -> director.draw(i.toLong() * rate / FPS) }) { p ->
@@ -162,7 +166,8 @@ class ComicMaker(
                 Say(ScriptParser.spoken(l.text), VoiceCast.style(l.emotion, l.action, l.stance),
                     if ("laugh" in l.action) "laugh" else if ("shocked" in l.action) "gasp" else "")
             }
-            val laugh = laughEnding && who != "narrator"
+            val gone = lines.last { (it.speaker?.lowercase() ?: "narrator") == who }.emotion in listOf("dead", "asleep")
+            val laugh = laughEnding && who != "narrator" && !gone
             try {
                 val rec = service.speak(voices[who] ?: voices.getValue("narrator"),
                     if (laugh) says + Say("Ha ha ha ha ha!", "laughing out loud, uncontrollable belly laugh", "laugh") else says) { report(it, 5) }

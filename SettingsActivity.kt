@@ -37,6 +37,22 @@ class SettingsActivity : AppCompatActivity() {
         })
         col.addView(said)
 
+        col.addView(Ui.heading(this, "Your channel"))
+        col.addView(Ui.text(this, "Name on the main character's T-shirt (leave empty for none):", 13f))
+        val shirt = Ui.input(this, "Lontum", prefs.shirtName)
+        col.addView(shirt)
+        col.addView(Ui.text(this, "Channel name on the laughing card at the end:", 13f))
+        val channel = Ui.input(this, "Lontum Toons", prefs.channel)
+        col.addView(channel)
+        val card = SwitchMaterial(this).apply { text = "End with my laughing character"; isChecked = prefs.brandCard }
+        col.addView(card)
+
+        col.addView(Ui.heading(this, "Words on the video"))
+        val banner = Ui.spinner(this, listOf("Title for the first seconds", "Title for the whole video", "No title"), prefs.titleMode)
+        col.addView(banner)
+        val caps = SwitchMaterial(this).apply { text = "Captions"; isChecked = prefs.captions }
+        col.addView(caps)
+
         col.addView(Ui.heading(this, "AI model"))
         col.addView(Ui.text(this, "Leave as it is unless Google changes model names.", 13f))
         val model = Ui.input(this, Prefs.DEFAULT_MODEL, prefs.model)
@@ -63,6 +79,11 @@ class SettingsActivity : AppCompatActivity() {
             prefs.captionSize = size.selectedItemPosition
             prefs.music = music.isChecked
             prefs.naturalVoices = natural.isChecked
+            prefs.shirtName = shirt.text.toString()
+            prefs.channel = channel.text.toString()
+            prefs.brandCard = card.isChecked
+            prefs.titleMode = banner.selectedItemPosition
+            prefs.captions = caps.isChecked
             prefs.aiLabel = label.isChecked
             prefs.imageUrl = img.text.toString()
             Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
